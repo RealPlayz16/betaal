@@ -20,7 +20,7 @@ if (!(Test-Path dist\VoiceWorker\VoiceWorker.exe)) { throw 'Missing worker execu
 Copy-Item dist\VoiceWorker $app -Recurse -Force
 New-Item -ItemType Directory -Force "$app\models", "$app\ollama\lib\ollama", "$app\licenses" | Out-Null
 foreach ($file in 'pocket', 'vosk-model-small-en-us-0.15') { Copy-Item "models\$file" "$app\models" -Recurse -Force }
-Copy-Item assets\betaal.ico, THIRD-PARTY.md, LICENSE.txt $app -Force
+Copy-Item assets\betaal.ico, THIRD-PARTY.md, LICENSE.txt $app -Force; Copy-Item licenses\*.txt "$app\licenses" -Force
 
 # Licence texts of the bundled packages, one file per package.
 foreach ($site in '.venv\Lib\site-packages', '.venv\voice\Lib\site-packages') {
