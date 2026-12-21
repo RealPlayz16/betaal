@@ -1,0 +1,10 @@
+Betaal
+Copyright (c) 2026 Ishaan (https://github.com/RealPlayz16)
+
+You may use, copy, change and share Betaal free of charge for personal and other non-commercial purposes,
+as long as you keep this notice and credit the author. Commercial use is not allowed.
+
+Parts made by others keep their own licences. See THIRD-PARTY.md and the "licenses" folder of the installed app.
+
+BETAAL IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. IT CONTROLS YOUR COMPUTER AND CAN MAKE MISTAKES.
+THE AUTHOR IS NOT LIABLE FOR ANY DAMAGE OR LOSS ARISING FROM ITS USE.

@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+# runtime data lives in %LOCALAPPDATA%\Betaal, but never commit stray copies
+*.log
+settings.json
+# model files and caches
+models/
+*.bin
+*.onnx
+*.gguf
+# eval run output (only the summary is kept)
+evals/results/*
+!evals/results/SUMMARY.md
+.env

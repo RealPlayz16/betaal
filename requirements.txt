@@ -1,0 +1,17 @@
+ollama>=0.6
+faster-whisper>=1.0
+sounddevice>=0.4
+vosk==0.3.45  # local interrupt grammar
+numpy>=1.24
+webrtcvad-wheels>=2.0.11
+pyttsx3>=2.90
+keyboard>=0.13.5
+pywinauto>=0.6.8
+pillow>=10.0
+# Optional: say "Hey Jarvis" instead of pressing the hotkey (set JARVIS_WAKE_WORD=1)
+openwakeword>=0.6.0 ; python_version < "3.13"
+# GPU speech recognition (Whisper on CUDA) without installing the CUDA toolkit
+nvidia-cublas-cu12 ; sys_platform == "win32"
+# Tray app UI
+PySide6-Essentials>=6.7
+pyyaml>=6  # evals
