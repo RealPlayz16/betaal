@@ -11,11 +11,6 @@ from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, co
 SITE = os.path.join(".venv", "Lib", "site-packages")
 
 binaries = []
-for sub in ("cublas",):
-    for dll in glob.glob(os.path.join(SITE, "nvidia", sub, "bin", "*.dll")):
-        if os.path.basename(dll).startswith("nvblas"):
-            continue
-        binaries.append((dll, os.path.join("nvidia", sub, "bin")))
 binaries += collect_dynamic_libs("ctranslate2")
 binaries += collect_dynamic_libs("onnxruntime")
 binaries += collect_dynamic_libs("vosk")
@@ -52,11 +47,11 @@ exe = EXE(
     icon="assets/betaal.ico",
     console=False,
     version=VSVersionInfo(
-        ffi=FixedFileInfo(filevers=(1, 0, 0, 0), prodvers=(1, 0, 0, 0)),
+        ffi=FixedFileInfo(filevers=(1, 1, 0, 0), prodvers=(1, 1, 0, 0)),
         kids=[StringFileInfo([StringTable("040904B0", [
             StringStruct("CompanyName", "Ishaan"), StringStruct("FileDescription", "Betaal"),
-            StringStruct("ProductName", "Betaal"), StringStruct("ProductVersion", "1.0.0"),
-            StringStruct("FileVersion", "1.0.0"), StringStruct("LegalCopyright", "© 2026 Ishaan")])]),
+            StringStruct("ProductName", "Betaal"), StringStruct("ProductVersion", "1.1.0"),
+            StringStruct("FileVersion", "1.1.0"), StringStruct("LegalCopyright", "© 2026 Ishaan")])]),
             VarFileInfo([VarStruct("Translation", [1033, 1200])])]),
     upx=False,
 )

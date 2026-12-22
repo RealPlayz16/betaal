@@ -2,12 +2,12 @@
 [Setup]
 AppId={{B6A3B1D2-5C1E-4E0B-9B7A-BE7AA1000001}
 AppName=Betaal
-AppVersion=1.0.0
-AppVerName=Betaal 1.0
+AppVersion=1.1.0
+AppVerName=Betaal 1.1
 AppPublisher=Ishaan
 AppCopyright=© 2026 Ishaan
 AppPublisherURL=https://github.com/RealPlayz16/betaal
-VersionInfoVersion=1.0.0
+VersionInfoVersion=1.1.0
 DefaultDirName={localappdata}\Programs\Betaal
 DisableProgramGroupPage=yes
 DisableDirPage=yes

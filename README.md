@@ -4,7 +4,7 @@
 
 It's named after the ghost in *Vikram aur Betaal* who hangs upside down from a tree and always has an answer.
 
-**[⬇ Download Betaal 1.0 for Windows](https://github.com/RealPlayz16/betaal/releases/latest/download/BetaalSetup.exe)** (1.2 GB) · Made by [Ishaan](https://github.com/RealPlayz16)
+**[⬇ Download Betaal 1.1 for Windows](https://github.com/RealPlayz16/betaal/releases/latest/download/BetaalSetup.exe)** (640 MB) · Made by [Ishaan](https://github.com/RealPlayz16)
 
 ![Betaal](docs/activity-window.png)
 
@@ -20,7 +20,7 @@ This is a **prototype**: it will sometimes mishear you or do the wrong thing. It
 ## Install
 
 1. Run `BetaalSetup.exe`. Installing takes about 3 to 5 minutes. The prototype isn't signed, so Windows may say "Windows protected your PC". If you got the file from the official page, choose **More info**, then **Run anyway**.
-2. The first time it starts, Betaal downloads its AI and speech recognition (about 3.8 GB, once). The pill at the bottom of the screen shows the progress. If it's interrupted, open Betaal again and it continues.
+2. The first time it starts, Betaal downloads its AI and speech recognition (about 3.8 GB, once, plus 0.55 GB on PCs with an NVIDIA card). The pill at the bottom of the screen shows the progress. If it's interrupted, open Betaal again and it continues.
 3. When it says **Betaal is ready**, say "Hey Jarvis, what time is it?"
 
 To remove it, use Settings → Apps → Betaal. It asks if you also want to delete the downloaded AI.

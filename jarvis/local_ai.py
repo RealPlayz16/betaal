@@ -1,11 +1,14 @@
 """The AI server that ships with Betaal, and the one-time download of its models. After that nothing needs the internet."""
 import logging
+import hashlib
 import os
 import shutil
 import subprocess
 import sys
 import threading
 import time
+import urllib.request
+import zipfile
 from pathlib import Path
 
 from . import config, settings
@@ -14,6 +17,13 @@ log = logging.getLogger("jarvis.local_ai")
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
 MODELS = settings.DIR / "models"
 SPEECH = settings.DIR / "speech"
+# NVIDIA's maths library for speech recognition on the graphics card. It's big, so PCs with an NVIDIA card
+# download it once from the Python package index instead of everyone getting it in the installer.
+GPU = settings.DIR / "cuda"
+GPU_DLLS = ("cublas64_12.dll", "cublasLt64_12.dll")
+GPU_WHEEL = ("https://files.pythonhosted.org/packages/20/e2/fc9a0e985249d873150276d5afb02e39a66817fedbf1a385724393e505ed/"
+             "nvidia_cublas_cu12-12.9.2.10-py3-none-win_amd64.whl",
+             "623f43027d40d44ceadf0043f002bd25cf353e8f13ce90b9a87057019f560661", 553_162_896)
 SPEECH_REPOS = {"small.en": ("Systran/faster-whisper-small.en", 0.5),
                 "large-v3-turbo": ("mobiuslabsgmbh/faster-whisper-large-v3-turbo", 1.6)}
 FILES = ["config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.*"]
@@ -138,3 +148,69 @@ def speech_model(name: str, tell, stopped) -> str:
         raise RuntimeError("The speech download was interrupted. Check your internet, then open Betaal again") from problem[0]
     (folder / "complete").write_text("ok", encoding="ascii")
     return str(folder)
+
+
+def use_gpu_library(folder: Path = None) -> bool:
+    folder = folder or GPU
+    if not (folder / "complete").is_file():
+        return False
+    os.add_dll_directory(str(folder))  # CTranslate2 loads cuBLAS only when it first uses the graphics card
+    os.environ["PATH"] = str(folder) + os.pathsep + os.environ.get("PATH", "")
+    return True
+
+
+def has_nvidia() -> bool:
+    try:
+        import ctranslate2
+        return ctranslate2.get_cuda_device_count() > 0
+    except Exception:
+        return False
+
+
+def gpu_library(tell, stopped, folder: Path = None, wheel=GPU_WHEEL) -> bool:
+    """Gets cuBLAS the first time on a PC with an NVIDIA card. Without it speech recognition runs on the processor,
+    so a failed download isn't fatal: Betaal starts and tries again next time."""
+    folder = folder or GPU
+    if use_gpu_library(folder):
+        return True
+    if config.STT_DEVICE == "cpu" or not has_nvidia():
+        return False
+    url, sha256, size = wheel
+    part = folder / "cublas.whl.part"
+    try:
+        need_space(size * 2.4 / 1e9, folder)
+        done = part.stat().st_size if part.exists() else 0
+        if done < size:
+            request = urllib.request.Request(url, headers={"Range": f"bytes={done}-"} if done else {})
+            with urllib.request.urlopen(request, timeout=30) as response, open(part, "ab" if done else "wb") as out:
+                if done and response.status != 206:  # the server sent it all again
+                    out.truncate(0)
+                    done = 0
+                last = 0.
+                while block := response.read(1 << 20):
+                    if stopped():
+                        raise InterruptedError
+                    out.write(block)
+                    done += len(block)
+                    if time.monotonic() - last > .5:
+                        last = time.monotonic()
+                        tell(percent(done, size))
+        digest = hashlib.sha256()
+        with open(part, "rb") as f:
+            while block := f.read(1 << 22):
+                digest.update(block)
+        if digest.hexdigest() != sha256:
+            part.unlink()
+            raise ValueError("the download was damaged")
+        with zipfile.ZipFile(part) as wheel_file:
+            for name in GPU_DLLS:
+                with wheel_file.open(f"nvidia/cublas/bin/{name}") as src, open(folder / name, "wb") as dst:
+                    shutil.copyfileobj(src, dst, 1 << 22)
+        part.unlink()
+        (folder / "complete").write_text("ok", encoding="ascii")
+    except InterruptedError:
+        raise RuntimeError("The download was stopped. It continues the next time you open Betaal") from None
+    except Exception:
+        log.exception("graphics card library download failed; speech recognition uses the processor for now")
+        return False
+    return use_gpu_library(folder)

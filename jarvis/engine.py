@@ -356,6 +356,10 @@ class Engine(QObject):
         speech = local_ai.speech_model(config.STT_MODEL, lambda done: self.state.emit(
             "starting", "Setting up Betaal (1 of 2)", f"Downloading speech recognition, only once · {done}"),
             self._quitting.is_set)
+        if config.BUNDLED:
+            local_ai.gpu_library(lambda done: self.state.emit(
+                "starting", "Setting up Betaal (1 of 2)", f"Downloading speech recognition for your NVIDIA card · {done}"),
+                self._quitting.is_set)
         self.stt = Transcriber(app_names, speech)
         log.info("Whisper %s on %s", config.STT_MODEL, self.stt.device)
         self.voice = Voice()
