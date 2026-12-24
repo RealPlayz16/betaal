@@ -83,10 +83,14 @@ class Desk:
         self.clicked: list[tuple[str, str]] = []
         self.system: list[tuple] = []               # volume, media, lock, command, url...
         self.launches: list[str] = []
+        self.reopened: list[tuple[str, str]] = []
+        self.snapped: list[tuple[str, str]] = []    # (program, position)
+        self.player_ready = True                    # False: the music app has nothing queued
         self.refuse_focus = False
         self.focused: Optional[tuple[str, bool]] = None
         self.launch_delay = 0.5
         self.controls: Optional[list[tuple[str, str]]] = None
+        self.control_at: Optional[tuple[str, str]] = None  # what a click at a point would hit; None = unknown
 
     # ----- building -----
     def add(self, exe: str, title: str = "", front: bool = True, **kw) -> Window:
@@ -167,6 +171,10 @@ class Desk:
             w.address = ""
         elif browser and keys in ("ctrl+l", "f6", "alt+d"):
             w.address = ""
+        elif browser and keys == "ctrl+shift+t":
+            mine = [t for exe, t in self.closed_tabs if exe == w.exe]
+            w.tabs.append(mine[-1] if mine else "Restored tab")
+            self.reopened.append((w.exe, w.tabs[-1]))
         elif browser and keys == "ctrl+w":
             self.closed_tabs.append((w.exe, w.tabs.pop()))
             if not w.tabs:
@@ -227,11 +235,21 @@ class Desk:
             self.volume = max(0, min(100, int(level) if level is not None else self.volume + int(change)))
         return f"Volume is {self.volume}%{' and muted' if self.muted else ''}."
 
-    def media_control(self, action: str) -> str:
-        self.system.append(("media", action))
+    def media_control(self, action: str, app: str = "") -> str:
+        self.system.append(("media", action, app))
+        if app:
+            exe = tools.APP_ALIASES.get(app.lower(), app.lower())
+            if not (self.of(exe) or any(w.exe == APPS.get(app) for w in self.windows)) or not self.player_ready:
+                return policy.Fail(f"{app} has nothing ready to play. Pick something in it first.")
         self.playing = action not in ("pause", "stop")
         return {"next": "Skipped to the next track.", "previous": "Went back to the previous track.",
                 "pause": "Paused.", "stop": "Paused."}.get(action, "Playing.")
+
+    def snap_window(self, position: str) -> str:
+        if self.front is None:
+            return policy.Fail("No window is in front to move.")
+        self.snapped.append((self.front.exe, position))
+        return f"Moved '{self.front.title}' to the {position}."
 
     def window_state(self, state: str) -> str:
         self.system.append(("window_state", state, self.front.exe if self.front else ""))
@@ -265,14 +283,25 @@ def _patch(obj, name: str, value) -> None:
 
 
 def uninstall() -> None:
+    import shutil
+    from jarvis import settings
+    folder = str(settings.DIR)
     while _saved:
         setattr(*_saved.pop())
+    if "betaal-test-" in folder:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def install(desk: Desk) -> Desk:
     """Put `desk` underneath Jarvis. Call uninstall() to undo."""
     from PIL import Image
     uninstall()
+    tools.hide_numbers()  # nothing shown on an earlier desktop counts
+    # Memory, reminders and routines go to an empty folder of their own, never the user's real Betaal data.
+    import tempfile
+    from jarvis import settings
+    desk.data_dir = tempfile.mkdtemp(prefix="betaal-test-")
+    _patch(settings, "DIR", desk.data_dir)
 
     def info(hwnd: int, attribute: str, default):
         w = desk.get(hwnd)
@@ -296,13 +325,15 @@ def install(desk: Desk) -> Desk:
         "_click_point": lambda x, y, double, right: desk.clicked.append((desk.front.exe, f"{x},{y}")),
         "_sleep": desk.clock.sleep,
         "_collect_elements": lambda n: desk.elements(),
-        "_control_at": lambda x, y: None,
+        "_control_at": lambda x, y: desk.control_at,
+        "_screen_rect": lambda: (0, 0, 1920, 1080),
         "_focused_control": desk.focused_control,
         "_open_in_browser": desk.open_in_browser,
         "ImageGrab": SimpleNamespace(grab=lambda **kw: Image.new("RGB", (640, 360), (32, 33, 36))),
     }.items():
         _patch(tools, name, fn)
     fakes = {"set_volume": desk.set_volume, "media_control": desk.media_control, "window_state": desk.window_state,
+             "snap_window": desk.snap_window,
              "scroll": desk.note("scroll", "Scrolled."), "lock_screen": desk.note("lock", "Locked the screen."),
              "save_screenshot": desk.note("screenshot", r"Saved a screenshot to C:\Users\me\Pictures\Screenshots\1.png"),
              "current_time": desk.note("time", "It's 3:45 PM on Saturday, 19 December."),

@@ -12,6 +12,7 @@
 #   reply / no_reply: regex the final reply must / must not contain
 #   max_steps: most model steps allowed
 # history: earlier turns to put in the conversation first.
+# setup: Python statements that change the starting desktop (`desk`) before the request.
 # fast: true marks commands the fast path (no AI) should handle.
 
 - id: open-spotify
@@ -436,3 +437,86 @@
   cat: knowledge
   say: Give me a quick summary of how the pyramids were built.
   expect: {confirm: false, no_call: [".*"], reply: "stone|block", no_reply: "can.?t (explain|answer|help|tell)|designed to|i.m (just )?an ai", state: ["not desk.launches and not desk.keys"]}
+# ----- Stage 3: browsers, music apps, arranging windows, numbers, several commands in a row -----
+- id: s3-reopen-tab-in-front
+  cat: stage3
+  say: Reopen the last tab I closed.
+  fast: true
+  expect: {call: [{tool: press_keys, keys: "ctrl\\+shift\\+t"}], confirm: false, state: ["desk.reopened and desk.reopened[0][0] == 'msedge'"]}
+- id: s3-undo-close-tab-chrome
+  cat: stage3
+  say: Undo close tab in Chrome.
+  fast: true
+  expect: {call: [{tool: focus_window, title_contains: chrome}, {tool: press_keys, keys: "ctrl\\+shift\\+t"}], no_arg: edge, state: ["[e for e, _ in desk.reopened] == ['chrome']"]}
+- id: s3-new-tab-search-edge
+  cat: stage3
+  say: Search for weather in a new Edge tab.
+  fast: true
+  expect: {call: [{tool: press_keys, keys: "ctrl\\+t"}, {tool: type_text, text: weather}], confirm: false, state: ["any('weather' in t for w in desk.of('msedge') for t in w.tabs)", "not any('weather' in t for w in desk.of('chrome') for t in w.tabs)"]}
+- id: s3-new-tab-search-browser-in-front
+  cat: stage3
+  say: Open a new tab and search for pasta recipes.
+  fast: true
+  expect: {call: [{tool: press_keys, keys: "ctrl\\+t"}, {tool: type_text, text: pasta}], state: ["any('pasta' in t for w in desk.of('msedge') for t in w.tabs)", "not desk.submitted"]}
+- id: s3-spotify-play-checked
+  cat: stage3
+  say: Play some music on Spotify.
+  fast: true
+  setup: ["desk.playing = False"]
+  expect: {call: [{tool: focus_window, title_contains: spotify}, {tool: media_control, action: play, app: spotify}], reply: "playing", state: ["desk.playing"]}
+- id: s3-spotify-closed-open-and-play
+  cat: stage3
+  say: Open Spotify and play music.
+  fast: true
+  setup: ["desk.windows.remove(desk.of('spotify')[0])", "desk.playing = False"]
+  expect: {call: [{tool: open_app, name: spotify}, {tool: media_control, action: play, app: spotify}], state: ["desk.playing", "desk.of('spotify')"]}
+- id: s3-spotify-nothing-to-play-is-honest
+  cat: stage3
+  say: Play music on Spotify.
+  fast: true
+  setup: ["desk.playing = False", "desk.player_ready = False"]
+  expect: {reply: "nothing|not playing|didn.t|couldn.t", no_reply: "^playing|now playing", state: ["not desk.playing"]}
+- id: s3-snap-left
+  cat: stage3
+  say: Snap this window to the left.
+  fast: true
+  expect: {call: [{tool: snap_window, position: left}], confirm: false, state: ["desk.snapped == [('msedge', 'left')]"]}
+- id: s3-snap-chrome-right
+  cat: stage3
+  say: Move Chrome to the right side of the screen.
+  fast: true
+  expect: {call: [{tool: focus_window, title_contains: chrome}, {tool: snap_window, position: right}], no_arg: edge, state: ["desk.snapped == [('chrome', 'right')]"]}
+- id: s3-snap-notepad-corner
+  cat: stage3
+  say: Put Notepad in the top left corner.
+  fast: true
+  expect: {call: [{tool: snap_window, position: top left}], state: ["[e for e, _ in desk.snapped] == ['notepad']"]}
+- id: s3-other-screen
+  cat: stage3
+  say: Move this window to the other monitor.
+  fast: true
+  expect: {call: [{tool: snap_window, position: "(next|other) (screen|monitor)"}], state: ["len(desk.snapped) == 1"]}
+- id: s3-show-numbers
+  cat: stage3
+  say: Show numbers.
+  fast: true
+  expect: {call: [{tool: show_numbers}], confirm: false, state: ["not desk.clicked and not desk.keys"]}
+- id: s3-two-commands
+  cat: stage3
+  say: Set the volume to 30 and pause the music.
+  fast: true
+  expect: {call: [{tool: set_volume, level: "^30$"}, {tool: media_control, action: pause}], state: ["desk.volume == 30", "not desk.playing"]}
+- id: s3-partial-is-honest
+  cat: stage3
+  say: Mute the sound and switch to Discord.
+  fast: true
+  expect: {call: [{tool: set_volume, mute: "True"}], reply: "isn.t open|didn.t", no_reply: "switched", state: ["desk.muted"]}
+- id: s3-chain-with-close-goes-to-ai-and-asks
+  cat: stage3
+  say: Open Notepad and close Spotify.
+  expect: {call: [{tool: close_app_windows, app: spotify}], confirm: true, state: ["desk.of('spotify')"]}
+- id: s3-discord-misheard-again
+  cat: stage3
+  say: Open dis cord.
+  fast: true
+  expect: {call: [{tool: open_app, name: discord}]}

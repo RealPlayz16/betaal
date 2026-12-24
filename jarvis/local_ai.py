@@ -39,6 +39,12 @@ def models_dir(home: Path = None) -> Path:
     return MODELS
 
 
+def has_model(home: Path = None) -> bool:
+    """Whether the AI is already downloaded, here or in this PC's own Ollama. Reads files only."""
+    name, _, tag = config.OLLAMA_MODEL.partition(":")
+    return (models_dir(home) / "manifests" / "registry.ollama.ai" / "library" / name / (tag or "latest")).is_file()
+
+
 def start_server():
     """Runs only on this PC, and Windows ends it together with Betaal, even after a crash."""
     global _job

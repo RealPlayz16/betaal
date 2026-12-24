@@ -1,31 +1,51 @@
 # Betaal
 
-**A voice assistant for Windows that runs completely on your own PC.** Say "Hey Jarvis", then what you want. Betaal opens apps, types, controls your music, volume and windows, searches the web and answers questions out loud. Your voice and commands never leave your PC. There is no account and no fee.
+**A voice assistant for Windows that runs completely on your own PC.** Say "Hey Betaal", then what you want. Betaal opens apps, types, controls your music, volume and windows, searches the web and answers questions out loud. Your voice and commands never leave your PC. There is no account and no fee.
 
 It's named after the ghost in *Vikram aur Betaal* who hangs upside down from a tree and always has an answer.
 
-**[⬇ Download Betaal 1.1 for Windows](https://github.com/RealPlayz16/betaal/releases/latest/download/BetaalSetup.exe)** (640 MB) · Made by [Ishaan](https://github.com/RealPlayz16)
+Betaal comes in two sizes. Pick one; you can switch later and keep your notes and settings.
+
+**[⬇ Betaal Medium](https://github.com/RealPlayz16/betaal/releases/latest/download/BetaalSetup-Medium.exe)** (640 MB) · for PCs with an NVIDIA graphics card<br>
+**[⬇ Betaal Small](https://github.com/RealPlayz16/betaal/releases/latest/download/BetaalSetup-Small.exe)** (232 MB) · for most other Windows 10 and 11 PCs
+
+Made by [Ishaan](https://github.com/RealPlayz16)
 
 ![Betaal](docs/activity-window.png)
 
-This is a **prototype**: it will sometimes mishear you or do the wrong thing. It asks before it closes or sends anything.
+This is a **prototype**: it will sometimes mishear you or do the wrong thing. It asks before it closes or sends anything. So far Betaal has been tested on one PC: Windows 11 with an NVIDIA RTX 5060 Laptop GPU (8 GB), as Medium and as Small. Other PCs are new ground, and 6 GB graphics cards are untested. Please report what you find.
+
+## Which size do I need?
+
+| | **Small** | **Medium** |
+|---|---|---|
+| Best for | Most Windows 10 and 11 PCs, including laptops without a graphics card | PCs with an NVIDIA graphics card. Made for 8 GB of graphics memory; 6 GB cards are untested |
+| What it does | Quick commands: open and switch apps, search the web, volume and music, windows, screenshots, time, timers, reminders and notes | Everything Small does, plus a local AI that answers questions, types for you and handles longer requests |
+| Not in this size | Questions, typing into apps, and requests that need the AI. Betaal tells you when something needs Medium | — |
+| Voice | The Windows voice | The more natural Stuart voice |
+| Installer | 232 MB | 640 MB |
+| First-start download | 0.5 GB (speech recognition) | 4.4 GB (AI and speech recognition; 3.8 GB without an NVIDIA card) |
+| Disk space afterwards | about 1 GB | about 6 GB |
+| Graphics card memory | none | about 4.4 GB while the AI is loaded |
+| Speed | About 1.5 s to understand a command on a fast laptop processor, longer on older PCs | About 0.1 s to understand a command, about a second for most AI answers |
+
+Not sure? Install Small. When it first starts, Betaal checks your PC and tells you if Medium would suit it better.
 
 ## What you need
 
-- Windows 10 or 11, 64-bit
-- An NVIDIA graphics card with 8 GB of memory. Without one it still runs, but each command takes 5 seconds or more
-- About 9 GB of free disk space while it installs. It uses about 6 GB afterwards
+- Windows 10 (version 2004 or newer) or Windows 11, 64-bit
 - A microphone, and the internet for the first start only
+- **Medium:** an NVIDIA graphics card, ideally with 8 GB of memory (6 GB cards are untested). Without one, the AI runs on the processor and questions take 10 seconds or more
 
 ## Install
 
-1. Run `BetaalSetup.exe`. Installing takes about 3 to 5 minutes. The prototype isn't signed, so Windows may say "Windows protected your PC". If you got the file from the official page, choose **More info**, then **Run anyway**.
-2. The first time it starts, Betaal downloads its AI and speech recognition (about 3.8 GB, once, plus 0.55 GB on PCs with an NVIDIA card). The pill at the bottom of the screen shows the progress. If it's interrupted, open Betaal again and it continues.
-3. When it says **Betaal is ready**, say "Hey Jarvis, what time is it?"
+1. Run the installer you downloaded. Installing takes a few minutes. Windows will warn you that the publisher is unknown, because the prototype isn't signed: it says "Windows protected your PC". If you got the file from this page, choose **More info**, then **Run anyway**.
+2. The first time it starts, Betaal checks your PC, then downloads what it needs once (see the table above). The pill at the bottom of the screen shows the progress. If it's interrupted, open Betaal again and it continues.
+3. When it says **Betaal is ready**, say "Hey Betaal, what time is it?" A short guide shows you the rest.
 
-To remove it, use Settings → Apps → Betaal. It asks if you also want to delete the downloaded AI.
+To change size, install the other one over it: your notes, reminders and settings stay. To remove Betaal, use Settings → Apps → Betaal. It asks if you also want to delete the downloads and your settings.
 
-The wake phrase is "Hey Jarvis" for now, because Betaal needs a specially trained model to know its own name.
+Say it "bay-taal" (बेताल). If it doesn't hear you well, Settings also offers "Hey Jarvis" as the wake phrase.
 
 ## Your privacy
 
@@ -33,7 +53,9 @@ Speech recognition, the AI and the voice all run on your PC. Betaal has no serve
 
 ## Things to try
 
-"Open Notepad" · "Type hello, this is a test" · "Set the volume to 30" · "Switch to Chrome" · "Search YouTube for lo-fi music" · "Take a screenshot" · "Why is the sky blue?" · "Close Calculator" · "Stop"
+"Open Notepad" · "Set the volume to 30" · "Switch to Chrome" · "Search YouTube for lo-fi music" · "Snap this window to the left" · "Take a screenshot" · "Remind me in 10 minutes to stretch" · "Close Calculator" · "Stop" · "What can I say?"
+
+Medium also: "Type hello, this is a test" · "Why is the sky blue?"
 
 ## If something goes wrong
 
@@ -77,14 +99,14 @@ Betaal starts with Windows (or double-click the **Betaal** shortcut). There is n
 
 | Action | How |
 |---|---|
-| Talk | Say **"Hey Jarvis"** and then your command, in one breath or after the chime. Or press `Ctrl+Alt+J` (or tray menu → Talk). |
+| Talk | Say **"Hey Betaal"** and then your command, in one breath or after the chime. Or press `Ctrl+Alt+J` (or tray menu → Talk). |
 | Stop whatever it's doing | `Ctrl+Alt+Backspace`, the **Stop** button, or tray menu → Stop current task |
 | Type a command instead | Click the tray icon to open the **Activity** window and use the box at the bottom |
 | Send a command from a script | `Betaal.exe --command "open notepad and write hello"`. Off by default, because any program could use it. Set `JARVIS_SCRIPTED_COMMANDS=1` and restart Betaal to allow it. |
 | Change settings | Tray menu → Settings…, or the ⚙ button in the Activity window |
 | Quit | Tray menu → Quit Betaal (or `Betaal.exe --quit`) |
 
-**"Hey Jarvis"** uses openWakeWord on the CPU. While it's on, the microphone stream stays open (Windows shows the mic-in-use icon), but audio is only checked in memory for the wake phrase and is never saved or sent anywhere. Turn it off from the tray menu ("Listen for 'Hey Jarvis'") and the mic is only used while you hold a conversation via the hotkey. In testing it caught "Hey Jarvis" every time and had no false triggers in 3 minutes of unrelated speech, including the word "Jarvis" on its own. Adjust **Sensitivity** in Settings if it misses you or wakes up by itself.
+**"Hey Betaal"** uses openWakeWord on the CPU. While it's on, the microphone stream stays open (Windows shows the mic-in-use icon), but audio is only checked in memory for the wake phrase and is never saved or sent anywhere. Turn it off from the tray menu ("Listen for 'Hey Betaal'") and the mic is only used while you hold a conversation via the hotkey. The model was trained for Betaal on computer-made voices. With voices it had not heard before it caught about 97 in 100 in a quiet room and about 90 in 100 with noise (81 for Hindi voices), and it woke by mistake about once per hour of non-stop speech (10 times in 12 hours of English, Hindi, Marathi, Urdu, Punjabi and Gujarati recordings). "Hey beta" is the most likely phrase to confuse it. Adjust **Sensitivity** in Settings if it misses you or wakes up by itself.
 
 **Status pill.** While Betaal works, a small pill at the bottom of the screen shows what it's doing: listening (green, with a level meter), thinking (amber), each action as it happens (purple, e.g. "Opening Notepad…"), then the reply (blue). It fades out a few seconds later. It never takes keyboard focus, so text still lands in the app Betaal is typing into.
 
@@ -94,9 +116,9 @@ Betaal starts with Windows (or double-click the **Betaal** shortcut). There is n
 
 ![Confirmation](docs/overlay-confirm.png)
 
-**Tray menu:** Talk · Stop current task · Show activity · Listen for "Hey Jarvis" · Model (switch between installed Ollama models) · Start with Windows · Settings… · Open log folder · Quit.
+**Tray menu:** Talk · Stop current task · Show activity · Listen for "Hey Betaal" · Model (switch between installed Ollama models) · Start with Windows · Settings… · Open log folder · Quit.
 
-**Follow-ups.** After a spoken answer in hands-free mode, wait for Listening. Ask a follow-up question within six seconds, or say “thanks” to finish. If it hears a desktop action in that window, it asks “Did you say …?” and listens for your yes, because the TV could have said it. Say “Hey Jarvis” first to skip that question. To interrupt a final spoken answer, say “Hey Jarvis”, wait for Listening, then give the next request. Use Settings to disable follow-ups or to add personal words like `Crow = Chrome` for spoken app commands.
+**Follow-ups.** After a spoken answer in hands-free mode, wait for Listening. Ask a follow-up question within six seconds, or say “thanks” to finish. If it hears a desktop action in that window, it asks “Did you say …?” and listens for your yes, because the TV could have said it. Say “Hey Betaal” first to skip that question. To interrupt a final spoken answer, say “Hey Betaal”, wait for Listening, then give the next request. Use Settings to disable follow-ups or to add personal words like `Crow = Chrome` for spoken app commands.
 
 **Audio recovery.** After a device switch or resume, wait for audio to reconnect and repeat the request only if you know it did not run. A missing selected mic stays offline until its name matches uniquely or you choose another in Settings. Typed requests remain available.
 
@@ -108,10 +130,10 @@ Betaal starts with Windows (or double-click the **Betaal** shortcut). There is n
 
 Logs go to `%LOCALAPPDATA%\Betaal\betaal.log`. Only one Betaal runs at a time; launching it again opens the Activity window.
 
-**Text mode** for debugging: `.\.venv\Scripts\python run.py --text "open notepad and write hello"`. It runs one request through the same instant commands, AI and safety checks as the app; confirmations are declined.
+**Text mode** for debugging: `.\.venv\Scripts\python run.py --text "open notepad and write hello"`. It runs one request through the same quick commands, AI and safety checks as the app; confirmations are declined.
 Try: "Open Notepad and write a shopping list with milk and eggs", "Switch to my GitHub tab", "Open YouTube and search for lo-fi music", "What windows do I have open?", "Turn on dark mode in Settings".
 
-## Instant commands (no AI)
+## Quick commands (no AI)
 
 Common short commands skip the AI model and run in a few milliseconds. The Activity window marks them with ⚡.
 
@@ -120,11 +142,20 @@ Common short commands skip the AI model and run in a few milliseconds. The Activ
 - Volume: "volume up", "make it louder", "set volume to 30%", "mute", "unmute".
 - Media keys: "pause", "next song", "go back a song".
 - Window: "minimize", "maximize", "lock the screen", "take a screenshot" (saved to Pictures\Screenshots).
+- Browser tabs: "reopen the tab I just closed in Chrome", "open a new Chrome tab and search for cat videos".
+- Music in an app: "open Spotify and play some music". It only says it's playing once Windows reports that music really started.
+- Arranging windows: "snap this window to the left", "move Chrome to the right", "put Notepad in the top left corner", "move this window to the other screen".
+- Numbers: "show numbers" puts a number on each button and link of the window in front; then say "click 5". The numbers disappear after 45 seconds or when the window changes. A button such as Send still asks first.
+- Mouse grid, for places without a button name: "show grid" puts 9 numbered boxes over the screen. Say a number to zoom into that box, then "click 4" (or "double click 4", "right click 4") clicks the middle of it. Clicking something Betaal can't identify, or a button such as Send, asks first.
+- Memory: "remember that my sister's birthday is on March 3rd", then ask "when is my sister's birthday?". "What do you remember?", "forget that", "forget about the dentist", "forget everything" (asks first), "private mode on/off". Betaal only remembers what you ask it to, keeps it on this PC, and uses it only to answer questions; it never acts on it. It refuses passwords, codes and card or account numbers.
+- Timers and reminders: "set a timer for 10 minutes", "remind me at 5 PM to call mom", "remind me in 20 minutes to stretch", "what reminders do I have?", "cancel the timer", "cancel all reminders" (asks first). They survive a restart; if one came due while the PC was off or asleep, Betaal tells you it was missed.
+- Routines: "create a routine called coding setup: open VS Code, open Chrome, snap it to the right". Betaal reads it back and asks before saving. Then "start coding setup". Each step runs like a spoken command, so closing or sending still asks every time, and if a step fails Betaal stops and says how far it got. "What routines do I have?", "add mute to my coding setup routine", "delete the coding setup routine". All three can also be viewed and edited in Settings.
 - Other: "what time is it", "stop" / "never mind".
+- Up to four of these in a row: "set the volume to 30 and pause the music". Each step is checked before the next. If one fails, Betaal says what worked and stops there. Closing something is never part of a row; it's always asked about on its own.
 
 Anything longer, multi-step, or not recognised with confidence goes to the AI as before. Set `JARVIS_FAST_PATH=0` to send everything to the AI.
 
-**Interrupting.** While Betaal is thinking or acting, say "stop", "never mind", "go to sleep" or "mute the microphone". While it is talking through the laptop speakers, say "Hey Jarvis" first: that silences it without cancelling anything, and then it can hear "stop". On headphones "stop" works directly. The Stop button and the stop shortcut always work, and they are the ones to rely on in a noisy room.
+**Interrupting.** While Betaal is thinking or acting, say "stop", "never mind", "go to sleep" or "mute the microphone". While it is talking through the laptop speakers, say "Hey Betaal" first: that silences it without cancelling anything, and then it can hear "stop". On headphones "stop" works directly. The Stop button and the stop shortcut always work, and they are the ones to rely on in a noisy room.
 
 **Unclear speech.** If Whisper isn't sure what it heard (for example, noise or mumbling turned into random words), Betaal says "Sorry, say that again?" instead of acting. The threshold is `JARVIS_STT_MIN_LOGPROB` (default -0.8; lower it, e.g. -1.0, if Betaal asks again too often). Each voice command's confidence is written to the log while **Log private details** is on.
 
@@ -144,7 +175,7 @@ Anything longer, multi-step, or not recognised with confidence goes to the AI as
 Reports go to `evals/results/`. The latest numbers are in [evals/results/SUMMARY.md](evals/results/SUMMARY.md).
 ## Safety
 
-Every action goes through one check (`jarvis/policy.py`), whether it comes from an instant command or the AI:
+Every action goes through one check (`jarvis/policy.py`), whether it comes from a quick command or the AI:
 
 - **Runs straight away:** looking, opening, switching, typing into a text box, searching from the address bar, harmless shortcuts and clicks.
 - **Asks first:** closing anything, pressing Enter where it could send something, buttons such as Send, Delete or Buy, clicks on something Windows can't identify, unknown shortcuts, and PowerShell commands. A yes covers only the windows named in the question; if they change, nothing happens.
@@ -159,7 +190,8 @@ Typing is guarded: Betaal only types into the window it last opened, focused or 
 | Variable | Default | |
 |---|---|---|
 | `JARVIS_TALK_HOTKEY` / `JARVIS_PANIC_HOTKEY` | `ctrl+alt+j` / `ctrl+alt+backspace` | |
-| `JARVIS_WAKE_WORD` / `JARVIS_WAKE_WORD_THRESHOLD` | `1` / `0.5` | "Hey Jarvis" on/off; lower threshold = more sensitive |
+| `JARVIS_WAKE_WORD` / `JARVIS_WAKE_WORD_THRESHOLD` | `1` / `0.5` | Wake phrase on/off; lower threshold = more sensitive |
+| `JARVIS_WAKE_WORD_MODEL` | `hey_betaal` | Wake phrase: `hey_betaal` or `hey_jarvis` |
 | `JARVIS_STT_MODEL` | `small.en` | `large-v3-turbo`, `distil-large-v3.5` (bigger), `base.en` (CPU) |
 | `JARVIS_MIC_DEVICE` | (Windows default) | exact unique microphone name (reselect in Settings if you used a partial name) |
 | `JARVIS_VOICE` | `1` | `0` turns spoken replies off |
@@ -177,7 +209,7 @@ Typing is guarded: Betaal only types into the window it last opened, focused or 
 - `Betaal.pyw` — no-console launcher for the tray app (`jarvis/app.py`); `Betaal.spec` builds it into `Betaal.exe`
 - `Betaal.iss` — the installer and uninstaller; `build-voice.ps1` builds everything
 - `jarvis/local_ai.py` — the built-in AI server and the first-start download
-- `jarvis/fastpath.py`, `system.py` — instant commands and Windows volume/media/window controls
+- `jarvis/fastpath.py`, `system.py` — quick commands and Windows volume/media/window controls
 - `evals/` — test suite on a fake desktop
 - `jarvis/settings.py`, `ui_settings.py` — saved settings and the Settings window
 - `jarvis/app.py` — tray icon, single instance, hotkeys, wiring

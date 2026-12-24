@@ -10,6 +10,7 @@ settings.json
 models/
 *.bin
 *.onnx
+!jarvis/wakewords/*.onnx
 *.gguf
 # eval run output (only the summary is kept)
 evals/results/*

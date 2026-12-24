@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import re
 
+from . import names
+
 ACTION_VERBS = (r"open|close|quit|exit|switch|go to|go back|type|write|enter|click|search|play|pause|stop|minimi[sz]e|"
                 r"maximi[sz]e|start|launch|run|scroll|turn|set|mute|unmute|press|hit|select|copy|paste|save|send|submit|"
                 r"delete|remove|move|create|make|lock|take|put|bring|focus|refresh|reload|reopen|skip|shut|restart")
-_FILLER = re.compile(r"^(?:(?:hey jarvis|jarvis|okay|ok|please|can you|could you|would you|will you)\b[\s,]*)+")
+_FILLER = re.compile(rf"^(?:(?:{names.NAME}|okay|ok|please|can you|could you|would you|will you)\b[\s,]*)+")
 _NEGATED = re.compile(r"^(?:please )?(?:don't|dont|do not|never|you shouldn't|i don't want you to)\b")
 _ALWAYS_QUESTION = re.compile(r"^(?:how|why|explain)\b")
 _QUESTION = re.compile(
@@ -99,6 +101,12 @@ _APP_TARGET = re.compile(
 def named_apps(text: str) -> set[str]:
     """Programs the user told Jarvis to act in ("type hi in VS Code" -> {"code"})."""
     return {_APP_WORDS[m] for m in _APP_TARGET.findall(plain(text))}
+
+
+def mentioned_apps(text: str) -> set[str]:
+    """Every known program the request mentions, however it's phrased ("move Chrome to the left" -> {"chrome"})."""
+    t = plain(text)
+    return {exe for word, exe in _APP_WORDS.items() if re.search(rf"\b{re.escape(word)}\b(?!\+)", t)}
 
 
 def asked_for_key(text: str, keys: str) -> bool:

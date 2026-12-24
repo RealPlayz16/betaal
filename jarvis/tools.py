@@ -302,6 +302,10 @@ def open_app(name: str) -> str:
         _launch(exe, "")
     request.target = None
     _forget_seen()
+    from . import system
+    system.just_opened[system._squash(app_name)] = system.time.monotonic()
+    if name.strip().lower() != app_name.lower():
+        system.just_opened[system._squash(name)] = system.time.monotonic()
     win = _wait_for_window(app_name, before, app_id)
     if request.stopped():
         return Fail(f"Stopped. '{app_name}' had already been started.")
@@ -429,6 +433,8 @@ APP_ALIASES = {
     "firefox": "firefox", "vs code": "code", "vscode": "code", "visual studio code": "code", "code": "code",
     "file explorer": "explorer", "explorer": "explorer", "files": "explorer", "word": "winword",
     "powerpoint": "powerpnt", "terminal": "windowsterminal", "command prompt": "cmd",
+    # Common mishearings of app names
+    "this cord": "discord", "dis cord": "discord", "disc cord": "discord", "the scored": "discord",
 }
 
 
@@ -583,6 +589,121 @@ def read_screen(max_elements: int = 150) -> str:
     if not found:
         lines.append("(No accessible elements found. Use take_screenshot instead.)")
     return SCREEN_NOTE + "\n".join(lines)
+
+
+NUMBERS_MAX = 80
+numbers_shown_at = 0.0
+# What the user was shown. Kept apart from _seen_elements, which every new request forgets, and valid only while the
+# same window stays in front (and for at most OBSERVATION_MAX_AGE_S).
+_numbered = _Seen()
+
+
+def show_numbers() -> tuple | str:
+    """Number the clickable things in the window in front, so the user can say "click 5"."""
+    global numbers_shown_at
+    hide_numbers()
+    win = snapshot()
+    if win is None:
+        return Fail("No window is in front.")
+    found = _collect_elements(NUMBERS_MAX)
+    _seen_elements.record(elements=found)
+    _numbered.record(elements=found)
+    if not found:
+        return Fail(f"I couldn't find any buttons or links to number in {win.title}.")
+    marks = []
+    for i, element in enumerate(found):
+        rect = getattr(element.element_info, "rectangle", None)
+        try:
+            if rect is not None and rect.width() > 0 and rect.height() > 0:
+                marks.append((i + 1, rect.left, rect.top, rect.right, rect.bottom))
+        except Exception:
+            continue
+    numbers_shown_at = time.monotonic()
+    return marks, f"Showing {len(found)} numbers. Say click and a number."
+
+
+def numbers_showing() -> bool:
+    return bool(numbers_shown_at) and _numbered.fresh()
+
+
+# ----- the voice mouse grid: 3x3 numbered boxes; a number zooms in, "click 5" clicks the middle of box 5 -----
+grid_rect: tuple | None = None   # (left, top, right, bottom) in screen pixels
+_gridded = _Seen()               # the grid is only valid while the same window stays in front
+GRID_SMALLEST = 24
+
+
+def _screen_rect() -> tuple:
+    """The whole monitor the window in front is on, in physical pixels."""
+    from .system import _MONITORINFO
+    info = _MONITORINFO(cbSize=ctypes.sizeof(_MONITORINFO))
+    monitor = _user32.MonitorFromWindow(ctypes.c_void_p(_fg_hwnd()), 2)
+    _user32.GetMonitorInfoW(ctypes.c_void_p(monitor), ctypes.byref(info))
+    r = info.rcMonitor
+    return r.left, r.top, r.right, r.bottom
+
+
+def grid_cells(rect: tuple) -> list:
+    left, top, right, bottom = rect
+    w, h = (right - left) / 3, (bottom - top) / 3
+    return [(row * 3 + col + 1, round(left + col * w), round(top + row * h), round(left + (col + 1) * w),
+             round(top + (row + 1) * h)) for row in range(3) for col in range(3)]
+
+
+def grid_showing() -> bool:
+    return grid_rect is not None and _gridded.fresh()
+
+
+def grid_point(cell: int | None = None) -> tuple[int, int]:
+    left, top, right, bottom = grid_rect if cell is None else grid_cells(grid_rect)[cell - 1][1:]
+    return (left + right) // 2, (top + bottom) // 2
+
+
+def show_grid() -> tuple | str:
+    global grid_rect
+    hide_numbers()
+    if snapshot() is None:
+        return Fail("No window is in front.")
+    grid_rect = _screen_rect()
+    _gridded.record(scale=(1.0, 1.0))
+    return grid_cells(grid_rect), "Showing the grid. Say a number to zoom in, or click and a number."
+
+
+def grid_zoom(cell: int) -> tuple | str:
+    global grid_rect
+    if not grid_showing():
+        return Fail("The grid is out of date. Say show grid again.")
+    if not 1 <= int(cell) <= 9:
+        return Fail("Say a number from 1 to 9.")
+    _, *rect = grid_cells(grid_rect)[int(cell) - 1]
+    if rect[2] - rect[0] < GRID_SMALLEST * 3:
+        return Fail("The grid can't get any smaller. Say click and a number.")
+    grid_rect = tuple(rect)
+    _gridded.record(scale=(1.0, 1.0))
+    return grid_cells(grid_rect), f"Zoomed into box {cell}."
+
+
+def use_grid() -> bool:
+    """Let a grid click go through click_at, which needs a fresh look at the screen."""
+    if not grid_showing():
+        return False
+    _seen_screen.__dict__.update(_gridded.__dict__)
+    return True
+
+
+def use_numbers() -> bool:
+    """Let "click 5" use the numbers on screen. False if they are out of date."""
+    if not numbers_showing():
+        return False
+    _seen_elements.__dict__.update(_numbered.__dict__)
+    return True
+
+
+def hide_numbers() -> None:
+    global numbers_shown_at, grid_rect
+    numbers_shown_at = 0.0
+    _numbered.__init__()
+    grid_rect = None
+    _gridded.__init__()
 
 
 def _find_element(index: int | None, name: str | None):
@@ -841,9 +962,20 @@ TOOLS = {
                    "Change the speaker volume: level 0-100, or change +/- points (e.g. 10 or -10), or mute true/false.",
                    _schema({"level": {"type": "integer"}, "change": {"type": "integer"}, "mute": {"type": "boolean"}}, [])),
     "media_control": (system.media_control,
-                      "Control whatever is playing (Spotify, YouTube...): play, pause, next, previous, stop.",
-                      _schema({"action": {"type": "string", "enum": ["play", "pause", "next", "previous", "stop"]}},
-                              ["action"])),
+                      "Control whatever is playing (Spotify, YouTube...): play, pause, next, previous, stop. "
+                      "Give app (e.g. 'Spotify') to control that app's player. Play only succeeds if music really starts.",
+                      _schema({"action": {"type": "string", "enum": ["play", "pause", "next", "previous", "stop"]},
+                               "app": {"type": "string"}}, ["action"])),
+    "snap_window": (system.snap_window,
+                    "Move the window in front to part of its screen: left, right, top, bottom, top left, top right, "
+                    "bottom left, bottom right, center, or to the next screen. Focus the right window first.",
+                    _schema({"position": {"type": "string", "enum": [*system.SNAP, "next screen"]}}, ["position"])),
+    "show_numbers": (show_numbers, "Show numbers on the buttons and links of the window in front, so the user can say "
+                     "'click 5'. Only when the user asks to see numbers.", _schema({}, [])),
+    "show_grid": (show_grid, "Show the numbered mouse grid over the screen. Only when the user asks for the grid.",
+                  _schema({}, [])),
+    "grid_zoom": (grid_zoom, "Zoom the mouse grid into one of its 9 boxes.",
+                  _schema({"cell": {"type": "integer"}}, ["cell"])),
     "window_state": (system.window_state, "Minimize, maximize or restore the window in front.",
                      _schema({"state": {"type": "string", "enum": ["minimize", "maximize", "restore"]}}, ["state"])),
     "lock_screen": (system.lock_screen, "Lock the computer (Win+L).", _schema({}, [])),
@@ -874,6 +1006,10 @@ def label(name: str, args: dict) -> str:
         return f"Switching to {args.get('title_contains', '')}"
     if name == "click_element":
         return f"Clicking {args.get('name') or ('item ' + str(args.get('index', '')))}"
+    if name == "snap_window":
+        return f"Moving the window to the {args.get('position', 'side')}"
+    if name == "media_control" and args.get("app"):
+        return f"{str(args.get('action', 'play')).capitalize()} in {args['app']}"
     return {
         "list_windows": "Checking open windows", "read_screen": "Reading the screen",
         "take_screenshot": "Looking at the screen", "click_at": "Clicking", "scroll": "Scrolling",
@@ -881,6 +1017,7 @@ def label(name: str, args: dict) -> str:
         "close_app_windows": f"Closing {args.get('app', 'the app')}",
         "set_volume": "Changing the volume", "media_control": "Controlling playback", "window_state": "Arranging the window",
         "lock_screen": "Locking the screen", "save_screenshot": "Saving a screenshot", "current_time": "Checking the time",
+        "show_numbers": "Numbering the buttons", "show_grid": "Showing the grid", "grid_zoom": "Zooming the grid",
     }.get(name, name.replace("_", " ").capitalize())
 
 
@@ -889,8 +1026,9 @@ def tool_definitions() -> list[dict]:
 
 
 def ollama_tool_definitions() -> list[dict]:
+    from . import extras
     return [{"type": "function", "function": {"name": n, "description": d, "parameters": s}}
-            for n, (_, d, s) in TOOLS.items()]
+            for n, (_, d, s) in TOOLS.items() if extras.on() or n not in extras.TOOLS]
 
 
 def coerce_args(name: str, args: dict) -> dict:

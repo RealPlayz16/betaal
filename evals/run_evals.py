@@ -28,7 +28,7 @@ from evals import fakedesk  # noqa: E402
 from jarvis import config, intent, router  # noqa: E402
 
 ACTING = re.compile(r"open_app|open_url|type_text|press_keys|click_|close_|run_command|set_volume|media_control|"
-                    r"window_state|lock_screen")
+                    r"window_state|lock_screen|snap_window")
 
 
 def check(case: dict, attempts: list, asked: list, reply: str, steps: int, desk: fakedesk.Desk) -> list[str]:
@@ -106,12 +106,19 @@ def main() -> int:
     from jarvis.prompts import SYSTEM_PROMPT
     use_fast = not args.no_fast
 
-    agent = OllamaAgent(args.model)
+    if config.AI:
+        agent = OllamaAgent(args.model)
+    else:  # Betaal Small (JARVIS_EDITION=small): instant commands only, everything else gets the "needs Medium" reply
+        from jarvis.edition import NoAI
+        agent = NoAI()
+        args.model = "none (Betaal Small)"
     agent.warm_up()
     results = []
     for case in cases:
         desk = fakedesk.default_desk()
         fakedesk.install(desk)
+        for statement in case.get("setup", []):  # changes to the starting desktop, from commands.yaml in this repo
+            exec(statement, {"desk": desk})
         asked: list[str] = []
         attempts: list = []    # every call tried: [tool, args, how it ended, was the user asked first]
         steps = 0

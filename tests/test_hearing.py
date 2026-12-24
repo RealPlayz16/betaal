@@ -122,6 +122,36 @@ class KeepsListening(EngineCase):
         self.assertEqual(stt.command_words("Switch to Crow.", {}), "Switch to Chrome.")
         self.assertEqual(stt.command_words("Type crow.", {}), "Type crow.")
 
+    def test_misheard_words_in_longer_commands(self):
+        # Ishaan's real-voice test, 23 Dec: "Open a new Chrome tab and search for cat videos" opened the tab, then
+        # the AI's typing was refused ("Please say what to type and where"), and "Open Spotify and play some music"
+        # only opened Spotify. Whisper wrote "Spatifi" for Spotify 7 times out of 18 in our own recordings.
+        from evals import fakedesk
+        from jarvis import fastpath
+        fakedesk.install(fakedesk.default_desk())
+        fixed = {
+            "Open a new Chrome tab and such for cat videos.": "Open a new Chrome tab and search for cat videos.",
+            "Open a new Chrome tab and surge for cat videos.": "Open a new Chrome tab and search for cat videos.",
+            "Open a new crome tab and search for cat videos.": "Open a new Chrome tab and search for cat videos.",
+            "Such for cat videos on YouTube.": "Search for cat videos on YouTube.",
+            "Open Spatifi and play some music.": "Open Spotify and play some music.",
+            "Open Spatifi, and play some music.": "Open Spotify, and play some music.",
+            "Switch to Spotifi and pause the music.": "Switch to Spotify and pause the music.",
+        }
+        for heard, meant in fixed.items():
+            with self.subTest(heard):
+                self.assertEqual(stt.command_words(heard, {}), meant)
+                self.assertTrue(fastpath.match(meant))
+        for text in ("I've been waiting for such for a long time.", "Sort for me the files by date.",
+                     "Open Notepad and type such for now.", "Open Notepad and sort for nothing.", "Type: such for cats.",
+                     "Type crome tab", "Search for church services near me in Chrome.", "Open Spatifi and type Spatifi.",
+                     "Write about the crome window"):
+            with self.subTest(text):
+                out = stt.command_words(text, {})
+                self.assertEqual(out.split(" and type")[-1], text.split(" and type")[-1])
+                if " and type" not in text:
+                    self.assertEqual(out, text)
+
     def test_log_has_numbers_and_no_words(self):
         import logging
         from jarvis import logs

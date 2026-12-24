@@ -5,10 +5,14 @@ import threading
 
 
 def verify(root: Path):
-    from . import tts
+    from . import config, tts
     from .interrupt import Listener
-    for relative in ("VoiceWorker/VoiceWorker.exe", "models/pocket/model.safetensors",
-                     "models/vosk-model-small-en-us-0.15/am/final.mdl"):
+    if (root / "edition.txt").is_file() and config.EDITION != (root / "edition.txt").read_text().strip():
+        raise RuntimeError("edition.txt was not read")
+    parts = ["models/vosk-model-small-en-us-0.15/am/final.mdl"]
+    if config.EDITION != "small":
+        parts += ["VoiceWorker/VoiceWorker.exe", "models/pocket/model.safetensors", "ollama/ollama.exe"]
+    for relative in parts:
         if not (root / relative).is_file():
             raise FileNotFoundError(relative)
     listener = Listener(root / "models", lambda *_: None, lambda: "")
@@ -20,8 +24,26 @@ def verify(root: Path):
                 raise RuntimeError("Empty speech")
     finally:
         render.close()
+    wake_words()
     if "torch" in sys.modules:
         raise RuntimeError("Unexpected torch import in desktop app")
+
+
+def wake_words():
+    """Both wake phrases load from the build, each its own model, and stay quiet on silence."""
+    import numpy as np
+    from . import config, wake
+    before = config.WAKE_WORD_MODEL
+    try:
+        for name in ("hey_betaal", "hey_jarvis"):
+            config.WAKE_WORD_MODEL = name
+            detector = wake.WakeWord()
+            if list(detector._model.models) != [name]:
+                raise RuntimeError(f"Wake word {name} loaded {list(detector._model.models)}")
+            if any(detector.feed(np.zeros(480, np.int16)) for _ in range(20)):
+                raise RuntimeError(f"Wake word {name} fired on silence")
+    finally:
+        config.WAKE_WORD_MODEL = before
 
 
 def smoke():

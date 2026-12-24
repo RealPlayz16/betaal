@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from . import __author__, __version__, config, logs, settings
+from . import __author__, __version__, config, logs, names, settings
 from .tts import MODES, NAMES
 from .ui_common import ACCENT, BG, BORDER, MUTED, STYLE, SURFACE_2, TEXT, make_icon, ui_font
 
@@ -31,7 +31,8 @@ SPEECH_MODELS = [
     ("base.en", "Lightest, for CPU-only use"),
 ]
 
-RESTART_KEYS = {"JARVIS_STT_MODEL", "JARVIS_MIC_DEVICE", "JARVIS_TALK_HOTKEY", "JARVIS_PANIC_HOTKEY"}
+RESTART_KEYS = {"JARVIS_STT_MODEL", "JARVIS_MIC_DEVICE", "JARVIS_TALK_HOTKEY", "JARVIS_PANIC_HOTKEY",
+                "JARVIS_WAKE_WORD_MODEL"}
 
 
 def _section(title: str, subtitle: str = "") -> tuple[QFrame, QVBoxLayout]:
@@ -64,10 +65,19 @@ def _row(label: str, widget: QWidget) -> QHBoxLayout:
     return row
 
 
+def _muted(text: str) -> QLabel:
+    hint = QLabel(text)
+    hint.setWordWrap(True)
+    hint.setFont(ui_font(8.5))
+    hint.setStyleSheet(f"color: {MUTED};")
+    return hint
+
+
 class SettingsWindow(QWidget):
     # changed values (JARVIS_* keys), whether a restart is needed, autostart on/off
     saved = Signal(dict, bool, bool)
     preview_requested = Signal(str, float)
+    guide_requested = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -102,33 +112,19 @@ class SettingsWindow(QWidget):
         root.addWidget(scroll, 1)
 
         # --- wake word ---
-        card, lay = _section("Voice trigger", "Betaal listens for “Hey Jarvis” on this PC only. "
+        card, lay = _section("Voice trigger", f"Betaal listens for “{config.WAKE_PHRASE}” on this PC only. "
                                               "Audio is checked in memory and never saved or sent anywhere.")
-        self.wake = QCheckBox("Listen for “Hey Jarvis”")
+        self.wake = QCheckBox(f"Listen for “{config.WAKE_PHRASE}”")
         self.wake.setFont(ui_font(10))
         lay.addWidget(self.wake)
+        self.phrase = QComboBox()
+        self.phrase.setAccessibleName("Wake phrase")
+        for name, text in names.PHRASES.items():
+            self.phrase.addItem(text, name)
+        lay.addLayout(_row("Wake phrase", self.phrase))
         self.followups = QCheckBox("Listen for follow-ups for 6 seconds after a reply")
         self.followups.setToolTip("Hands-free mode only. Desktop requests without a wake need a click.")
         lay.addWidget(self.followups)
-        self.words = QPlainTextEdit()
-        self.words.setAccessibleName("Personal app words")
-        self.words.setPlaceholderText("One per line, for example Crow = Chrome")
-        self.words.setFixedHeight(74)
-        lay.addWidget(QLabel("Personal app words · voice commands only"))
-        lay.addWidget(self.words)
-        self.hint = QPushButton()
-        self.hint.hide()
-        self.hint.clicked.connect(self._add_hint)
-        lay.addWidget(self.hint)
-        self.sensitivity = QSlider(Qt.Orientation.Horizontal)
-        self.sensitivity.setRange(0, 100)
-        self.sensitivity.setFixedWidth(220)
-        lay.addLayout(_row("Sensitivity", self.sensitivity))
-        hint = QLabel("Higher sensitivity picks up quieter speech. Lower it to reduce false triggers.")
-        hint.setWordWrap(True)
-        hint.setFont(ui_font(8.5))
-        hint.setStyleSheet(f"color: {MUTED};")
-        lay.addWidget(hint)
         col.addWidget(card)
 
         # --- speech ---
@@ -142,10 +138,11 @@ class SettingsWindow(QWidget):
         lay.addLayout(_row("Microphone", self.mic))
         col.addWidget(card)
 
-        # --- brain ---
+        # --- brain (an extra feature) ---
         card, lay = _section("AI model", "Runs on this PC. Nothing is sent anywhere.")
         self.model = QComboBox()
         lay.addLayout(_row("Model", self.model))
+        self.model_card = card
         col.addWidget(card)
 
         # --- voice + hotkeys ---
@@ -153,20 +150,15 @@ class SettingsWindow(QWidget):
         self.voice = QComboBox()
         for key, label in NAMES.items():
             self.voice.addItem(label, key)
-        self.speed = QSlider(Qt.Horizontal)
-        self.speed.setRange(80, 120)
-        self.speed.setTickInterval(10)
         self.mode = QComboBox()
         self.mode.addItems(MODES)
-        for title, widget in (("Voice", self.voice), ("Speed · 80–120%", self.speed), ("Replies", self.mode)):
+        for title, widget in (("Voice", self.voice), ("Replies", self.mode)):
             widget.setAccessibleName(title)
             lay.addLayout(_row(title, widget))
         self.preview = QPushButton("Preview voice aloud")
         self.preview.clicked.connect(lambda: self.preview_requested.emit(
             self.voice.currentData(), self.speed.value() / 100))
         lay.addWidget(self.preview)
-        self.debug = QCheckBox("Log private details for 10 minutes (includes speech and screen text)")
-        lay.addWidget(self.debug)
         self.talk_key = QLineEdit()
         self.talk_key.setFixedWidth(220)
         self.stop_key = QLineEdit()
@@ -175,13 +167,58 @@ class SettingsWindow(QWidget):
         lay.addLayout(_row("Stop shortcut", self.stop_key))
         col.addWidget(card)
 
+        # --- memory, timers and reminders, routines: saved as soon as they change ---
+        from .ui_personal import MemorySection, RemindersSection, RoutinesSection
+        self.personal = [MemorySection(_section), RemindersSection(_section), RoutinesSection(_section)]
+        for part in self.personal:
+            col.addWidget(part.card)
+        self.routines_card = self.personal[2].card  # an extra feature
+
         # --- startup ---
         card, lay = _section("Startup")
         self.autostart = QCheckBox("Start Betaal when I sign in to Windows")
         self.autostart.setFont(ui_font(10))
         lay.addWidget(self.autostart)
+        guide = QPushButton("Open the first-start guide")
+        guide.setFont(ui_font(10))
+        guide.setCursor(Qt.CursorShape.PointingHandCursor)
+        guide.clicked.connect(self.guide_requested)
+        lay.addWidget(guide, 0, Qt.AlignmentFlag.AlignLeft)
         col.addWidget(card)
-        about = QLabel(f"Betaal {__version__} · Made by {__author__}")
+
+        # --- advanced ---
+        card, lay = _section("Advanced", "Most people never need these.")
+        self.extras = QCheckBox("Show extra features")
+        self.extras.setFont(ui_font(10))
+        self.extras.setAccessibleName("Show extra features")
+        lay.addWidget(self.extras)
+        lay.addWidget(_muted("The mouse grid, show numbers, routines and choosing the AI model. Turning this off "
+                             "hides them; saved routines are kept."))
+        self.extras.toggled.connect(self._show_extras)
+        self.sensitivity = QSlider(Qt.Orientation.Horizontal)
+        self.sensitivity.setRange(0, 100)
+        self.sensitivity.setFixedWidth(220)
+        lay.addLayout(_row("Wake sensitivity", self.sensitivity))
+        lay.addWidget(_muted("Higher sensitivity picks up quieter speech. Lower it to reduce false triggers."))
+        self.words = QPlainTextEdit()
+        self.words.setAccessibleName("Personal app words")
+        self.words.setPlaceholderText("One per line, for example Crow = Chrome")
+        self.words.setFixedHeight(74)
+        lay.addWidget(QLabel("Personal app words · voice commands only"))
+        lay.addWidget(self.words)
+        self.hint = QPushButton()
+        self.hint.hide()
+        self.hint.clicked.connect(self._add_hint)
+        lay.addWidget(self.hint)
+        self.speed = QSlider(Qt.Horizontal)
+        self.speed.setRange(80, 120)
+        self.speed.setTickInterval(10)
+        self.speed.setAccessibleName("Voice speed")
+        lay.addLayout(_row("Voice speed · 80–120%", self.speed))
+        self.debug = QCheckBox("Log private details for 10 minutes (includes speech and screen text)")
+        lay.addWidget(self.debug)
+        col.addWidget(card)
+        about = QLabel(f"{config.EDITION_TITLE} {__version__} · Made by {__author__}")
         about.setAlignment(Qt.AlignmentFlag.AlignCenter)
         about.setFont(ui_font(9))
         about.setStyleSheet(f"color: {MUTED};")
@@ -216,6 +253,9 @@ class SettingsWindow(QWidget):
 
     def open(self, models: list[str], current_model: str, wake_on: bool, autostart_on: bool) -> None:
         self.wake.setChecked(wake_on)
+        self.extras.setChecked(config.EXTRAS)
+        self._show_extras(config.EXTRAS)
+        self.phrase.setCurrentIndex(max(0, self.phrase.findData(config.WAKE_WORD_MODEL)))
         self.followups.setChecked(config.FOLLOWUPS)
         self.words.setPlainText(config.PERSONAL_WORDS)
         self.sensitivity.setValue(self._to_slider(config.WAKE_WORD_THRESHOLD))
@@ -245,12 +285,18 @@ class SettingsWindow(QWidget):
         self.talk_key.setText(config.TALK_HOTKEY)
         self.stop_key.setText(config.PANIC_HOTKEY)
         self.autostart.setChecked(autostart_on)
+        for part in self.personal:
+            part.refresh()
         self.note.setText("")
         self._initial = self._values()
         self._initial_autostart = autostart_on
         self.showNormal()
         self.raise_()
         self.activateWindow()
+
+    def _show_extras(self, on: bool) -> None:
+        self.model_card.setVisible(on and config.AI)  # Betaal Small has no AI to pick
+        self.routines_card.setVisible(on)
 
     def suggest_word(self, line):
         self.hint.setText("Add suggested spelling · " + line)
@@ -263,9 +309,11 @@ class SettingsWindow(QWidget):
 
     def _values(self) -> dict:
         return {
+            "JARVIS_EXTRAS": "1" if self.extras.isChecked() else "0",
             "JARVIS_PERSONAL_WORDS": self.words.toPlainText().strip(),
             "JARVIS_FOLLOWUPS": "1" if self.followups.isChecked() else "0",
             "JARVIS_WAKE_WORD": "1" if self.wake.isChecked() else "0",
+            "JARVIS_WAKE_WORD_MODEL": self.phrase.currentData(),
             "JARVIS_WAKE_WORD_THRESHOLD": str(self._to_threshold(self.sensitivity.value())),
             "JARVIS_STT_MODEL": self.speech.currentData(),
             "JARVIS_MIC_DEVICE": self.mic.currentData() or "",

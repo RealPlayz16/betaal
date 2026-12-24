@@ -1,4 +1,4 @@
-"""End-to-end safety cases on fakedesk. python -m unittest evals.voice_cases"""
+"""Stage 1 end-to-end safety cases on fakedesk. python -m unittest evals.voice_cases"""
 import threading
 from unittest.mock import Mock, patch
 

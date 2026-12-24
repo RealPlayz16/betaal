@@ -10,9 +10,17 @@ import re
 import httpx
 from ollama import Client, ResponseError
 
-from . import config, intent, policy, tools
+from . import config, intent, plain, policy, tools
 from .fastpath import Reply
 from .prompts import CHAT_PROMPT, SYSTEM_PROMPT
+
+
+def _chat_system() -> list[dict]:
+    """The chat prompt, plus what the user asked to be remembered. Only questions get these notes: they have no
+    tools, so nothing written in a note can make Betaal act."""
+    from . import memory
+    notes = memory.for_answers()
+    return [{"role": "system", "content": CHAT_PROMPT}] + ([{"role": "system", "content": notes}] if notes else [])
 
 log = logging.getLogger("jarvis.agent")
 
@@ -158,7 +166,9 @@ class OllamaAgent:
         self._nudged = False   # sent back once for not using a tool
         self._checked = False  # sent back once for a claim nothing supports
         self.messages.append({"role": "user", "content": request})
-        self._chatting = intent.is_chat(request, getattr(self, "_chatting", False) and len(self.messages) > 2)
+        from . import memory
+        self._chatting = (intent.is_chat(request, getattr(self, "_chatting", False) and len(self.messages) > 2)
+                          or memory.about_a_note(request))  # answered from the notes, with no tools
         try:
             if self._chatting:
                 return self._answer(stopped, emit)
@@ -170,7 +180,7 @@ class OllamaAgent:
         """No tools, screen, or additions to the desktop agent's history from ambient speech."""
         if stopped():
             return Reply.of("Stopped.", "cancelled")
-        messages = [{"role": "system", "content": CHAT_PROMPT}, *history, {"role": "user", "content": text}]
+        messages = [*_chat_system(), *history, {"role": "user", "content": text}]
         answer = (self._chat(messages).message.content or "").strip()
         if stopped():
             return Reply.of("Stopped.", "cancelled")
@@ -181,7 +191,7 @@ class OllamaAgent:
         emit("thinking", {"step": 0})
         said = [m for m in self.messages[1:] if m.get("role") in ("user", "assistant") and m.get("content")
                 and not m.get("images") and not m.get("tool_calls")][-8:]
-        text = (self._chat([{"role": "system", "content": CHAT_PROMPT}, *said]).message.content or "").strip()
+        text = (self._chat([*_chat_system(), *said]).message.content or "").strip()
         if stopped():
             return self._finish("Stopped.", "cancelled")
         return self._finish(text, "ok") if text else self._finish("I don't have an answer for that.", "failed")
@@ -215,7 +225,7 @@ class OllamaAgent:
             if not calls:
                 if not text:
                     if getattr(response, "done_reason", "") == "length":
-                        return Reply.of("I got lost thinking about that one. Try saying it more simply.", "failed")
+                        return Reply.of(plain.LOST, "failed")
                     return Reply.of("Done.") if tools.request.done else Reply.of(policy.NOT_DONE, "failed")
                 wants_action = not tools.request.read_only and ACTION_WORDS.search(self._request)
                 if step == 0 and not self._nudged and wants_action:
@@ -239,8 +249,12 @@ class OllamaAgent:
                 emit("tool", {"name": name, "args": args, "label": tools.label(name, args)})
                 outcome = policy.perform(name, args, confirm,
                                          fn=tools.capture_screenshot if name == "take_screenshot" else None)
-                if outcome.extra is not None:
+                if outcome.extra is not None and name == "take_screenshot":
                     screenshot = outcome.extra
+                if name == "show_numbers" and outcome.ok:
+                    emit("numbers", {"marks": outcome.extra or []})
+                if name in ("show_grid", "grid_zoom") and outcome.ok:
+                    emit("grid", {"cells": outcome.extra or []})
                 emit("tool_result", {"name": name, "result": outcome.message, "status": outcome.status})
                 self._tool_reply(name, outcome.message)
                 if outcome.ends_request:

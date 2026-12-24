@@ -7,6 +7,8 @@ import threading
 
 import numpy as np
 
+from . import names
+
 CONTROLS = ("stop", "stop speaking", "never mind", "go to sleep", "mute the microphone")
 
 
@@ -17,7 +19,7 @@ PAUSE = 11  # frames (330 ms) of quiet that end a command; Vosk alone waits up t
 
 def control(text):
     phrase = " ".join(re.sub(r"[.!?,]", " ", text.lower()).split())
-    phrase = re.sub(r"^(hey )?jarvis ", "", phrase)
+    phrase = names.PREFIX.sub("", phrase)
     phrase = ALIASES.get(phrase, phrase)
     return phrase if phrase in CONTROLS else None
 
@@ -36,9 +38,9 @@ def accepted(phrase, confidence, rms, reference):
 
 
 class Listener:
-    """Two ears while Jarvis is busy. Vosk hears the control phrases, but only when nobody else is talking,
-    so it is deaf while Jarvis's own voice comes out of the speakers. The wake word does get through that:
-    "Hey Jarvis" silences the speech (it cancels nothing), and then "stop" can be heard."""
+    """Two ears while Betaal is busy. Vosk hears the control phrases, but only when nobody else is talking,
+    so it is deaf while Betaal's own voice comes out of the speakers. The wake word does get through that:
+    "Hey Betaal" silences the speech (it cancels nothing), and then "stop" can be heard."""
 
     def __init__(self, models, dispatch, reference, wake=None):
         import vosk
@@ -88,7 +90,7 @@ class Listener:
                     loud, still = 0., 0
                     if self.wake:
                         self.wake.reset()
-                if self.wake and self.wake.feed(data) and "jarvis" not in (reference or recent).lower():
+                if self.wake and self.wake.feed(data) and not names.mentioned(reference or recent):
                     if reference and turn is self.turn:
                         if callback := getattr(self, "on_wake", None):
                             callback(turn[0])

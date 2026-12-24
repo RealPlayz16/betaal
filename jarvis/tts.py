@@ -22,6 +22,8 @@ FROZEN = getattr(sys, "frozen", False)
 ROOT = Path(sys.executable).parent if FROZEN else Path(__file__).resolve().parents[1]
 MODELS = ROOT / "models"
 NAMES = {"pocket": "Pocket · Stuart", "sapi": "Windows · SAPI"}
+if config.EDITION == "small":  # Betaal Small leaves the voice engine out of the installer
+    NAMES = {"sapi": "Windows · SAPI"}
 MODES = ("Brief", "Normal", "Silent")
 RATE = 24000
 TAIL = 0.35
@@ -204,7 +206,7 @@ class Voice:
         self._thread.start()
 
     def configure(self, name, speed, mode):
-        self.settings = (name if name in NAMES else "pocket", max(.8, min(1.2, float(speed))),
+        self.settings = (name if name in NAMES else next(iter(NAMES)), max(.8, min(1.2, float(speed))),
                          mode if mode in MODES else "Normal")
 
     def blocked(self):

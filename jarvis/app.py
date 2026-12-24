@@ -66,6 +66,8 @@ class TrayApp:
         self.settings_window.preview_requested.connect(self.engine.preview)
         self.settings_window.saved.connect(self._on_settings_saved)
         self.activity.settings_clicked.connect(self.show_settings)
+        self.settings_window.guide_requested.connect(self.show_guide)
+        self.guide = None
         self.models: list[str] = []
         self.current_model = config.OLLAMA_MODEL
         self.state = "starting"
@@ -86,6 +88,10 @@ class TrayApp:
         e.word_suggested.connect(self.settings_window.suggest_word)
         e.state.connect(self._on_state)
         e.level.connect(self.overlay.set_level)
+        from .ui_numbers import Numbers
+        self.numbers = Numbers()
+        e.numbers.connect(self.numbers.show_marks)
+        e.grid.connect(self.numbers.show_grid)
         e.level.connect(self.activity.orb.set_level)
         e.request_started.connect(self.activity.start_request)
         e.request_step.connect(self.activity.add_step)
@@ -97,6 +103,7 @@ class TrayApp:
         e.models_changed.connect(self._on_models)
         e.ready.connect(self._on_ready)
         e.wake_changed.connect(self._on_wake_changed)
+        e.help_requested.connect(self.show_help)
         self.overlay.answered.connect(e.answer_confirm)
         self.overlay.stop_clicked.connect(e.stop_task)
         self.activity.answered.connect(e.answer_confirm)
@@ -114,13 +121,15 @@ class TrayApp:
         menu.addAction("Talk", self._talk)
         menu.addAction("Stop current task", self.engine.stop_task)
         menu.addAction("Show activity", self.show_activity)
+        menu.addAction("What can I say?", self.show_help)
         menu.addSeparator()
-        self.wake_action = QAction("Listen for “Hey Jarvis”", menu, checkable=True)
+        self.wake_action = QAction(f"Listen for “{config.WAKE_PHRASE}”", menu, checkable=True)
         self.wake_action.setChecked(config.WAKE_WORD_ENABLED)
         self.wake_action.toggled.connect(self._toggle_wake)
         menu.addAction(self.wake_action)
         self.model_menu = menu.addMenu("Model")
         self.model_menu.addAction("(loading…)").setEnabled(False)
+        self.model_menu.menuAction().setVisible(config.EXTRAS and config.AI)  # an extra (Settings, Advanced)
         self.model_group = QActionGroup(self.model_menu)
         self.model_group.setExclusive(True)
         menu.addSeparator()
@@ -133,6 +142,7 @@ class TrayApp:
         self.autostart.toggled.connect(self._toggle_autostart)
         menu.addAction(self.autostart)
         menu.addAction("Settings…", self.show_settings)
+        menu.addAction("Report a problem…", self.show_report)
         menu.addAction("Open log folder", lambda: os.startfile(logs.LOG_DIR))
         menu.addSeparator()
         menu.addAction("Quit Betaal", self.quit)
@@ -191,6 +201,13 @@ class TrayApp:
             config.TTS_MODE = changed.get("JARVIS_TTS_MODE", config.TTS_MODE)
             if self.engine.voice:
                 self.engine.voice.configure(config.TTS_NAME, config.TTS_SPEED, config.TTS_MODE)
+        if "JARVIS_EXTRAS" in changed:
+            config.EXTRAS = changed["JARVIS_EXTRAS"] == "1"
+            self.model_menu.menuAction().setVisible(config.EXTRAS and config.AI)
+            if not config.EXTRAS:  # numbers or a grid on screen now would still take clicks: clear them
+                from . import tools
+                tools.hide_numbers()
+                self.numbers.show_marks([])
         if "JARVIS_PERSONAL_WORDS" in changed:
             config.PERSONAL_WORDS = changed["JARVIS_PERSONAL_WORDS"]
         if "JARVIS_FOLLOWUPS" in changed:
@@ -288,6 +305,37 @@ class TrayApp:
 
     def _on_ready(self, description: str) -> None:
         self.activity.set_subtitle(description)
+        from .ui_welcome import should_show
+        if should_show():
+            self.show_guide()
+
+    def show_help(self) -> None:
+        from .ui_help import HelpCard
+        if getattr(self, "help_card", None) is None:
+            self.help_card = HelpCard()
+        self.help_card.show()
+        self.help_card.raise_()
+        self.help_card.activateWindow()
+
+    def show_report(self) -> None:
+        from . import diagnostics
+        from .ui_report import ReportDialog
+        self.report = ReportDialog(diagnostics.report(self.engine))
+        self.report.show()
+        self.report.raise_()
+        self.report.activateWindow()
+
+    def show_guide(self) -> None:
+        from . import audio
+        from .ui_welcome import WelcomeGuide
+        if self.guide is not None and self.guide.isVisible():
+            self.guide.raise_()
+            return
+        self.settings_window.close()
+        self.guide = WelcomeGuide(self.engine, audio.input_devices())
+        self.guide.show()
+        self.guide.raise_()
+        self.guide.activateWindow()
 
     def _on_failure(self, message: str, details: str) -> None:
         card = self.activity.latest_card()
@@ -361,11 +409,26 @@ def main() -> int:
     if not QSystemTrayIcon.isSystemTrayAvailable():
         log.error("no system tray available")
     app.setWindowIcon(make_icon("idle"))
+    from . import edition, settings as saved_settings
+    update = edition.switched(saved_settings.load(), config.EDITION)
+    if update:  # first start of this edition: its own speech and voice defaults apply, everything else is kept
+        saved_settings.save(update)
+        log.info("edition is now %s", config.EDITION)
+    from .ui_pc_check import ask_if_needed
+    if not ask_if_needed():  # first start only: the PC check before the AI download
+        log.info("stopped at the PC check")
+        return 0
     tray = TrayApp(app)
     log.info("Betaal tray app started")
     code = app.exec()
     del tray
-    return code
+    # Skip Python's own tear-down. Audio, hotkey and worker threads can still touch Qt objects while it runs, which
+    # sometimes crashed Betaal on quit, and Windows then kept its files open for a while (an update failed on that).
+    logging.shutdown()
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None:
+            stream.flush()
+    os._exit(code)
 
 
 if __name__ == "__main__":

@@ -34,7 +34,8 @@ from . import config
 
 import re
 
-_WAKE_PREFIX = re.compile(r"^\s*(hey|hi|okay|ok)?[\s,.!]*jarvis[\s,.!?]*", re.IGNORECASE)
+from .names import CALLED as _CALLED, PREFIX as _WAKE_PREFIX  # noqa: E402
+
 COMMON_APPS = ["Notepad", "Chrome", "Spotify", "Visual Studio Code", "File Explorer", "Settings", "YouTube",
                "GitHub", "WhatsApp", "Discord", "Microsoft Edge", "Word", "Excel", "PowerPoint", "Calculator"]
 
@@ -47,15 +48,12 @@ def build_prompt(extra_names: list[str] | None = None) -> str:
         if key not in seen and len(n) <= 28 and len(n.split()) <= 3 and not any(c in n for c in "()[]{}_\\/"):
             seen.add(key)
             names.append(n)
-    return ("Voice commands for Jarvis, a Windows assistant. Open, switch to, close, type, search, play. "
+    return ("Voice commands for Betaal, a Windows assistant. Open, switch to, close, type, search, play. "
             "Apps: " + ", ".join(names[:45]) + ".")
 
 
-_CALLED = re.compile(r"^\W*(?:hey|hi|okay|ok)\W+jarvis\b", re.IGNORECASE)
-
-
 def clean(text: str) -> str:
-    """Drop a leading "Hey Jarvis," that slipped into the recording."""
+    """Drop a leading "Hey Betaal," that slipped into the recording."""
     return _WAKE_PREFIX.sub("", text, count=1).strip()
 
 
@@ -89,7 +87,7 @@ def is_unclear(text: str, q: dict) -> bool:
 
 
 class Transcriber:
-    called = False  # the last recording began with "Hey Jarvis"; clean() removes the words
+    called = False  # the last recording began with "Hey Betaal"; clean() removes the words
     last_quality: dict = {"avg_logprob": 0.0, "no_speech_prob": 0.0, "compression_ratio": 1.0}
 
     def __init__(self, app_names: list[str] | None = None, model: str | None = None) -> None:
@@ -150,13 +148,32 @@ def parse_words(raw):
     return result
 
 
-MISHEARD = {"crow": "Chrome", "this cord": "Discord"}  # what Whisper makes of these names. No such apps exist.
+# What Whisper makes of these names. No such apps exist.
+MISHEARD = {"crow": "Chrome", "crome": "Chrome", "this cord": "Discord", "spatifi": "Spotify", "spotifi": "Spotify",
+            "spotafy": "Spotify", "spot if i": "Spotify", "spotty fi": "Spotify", "spotty fy": "Spotify"}
+# The app slot of a command that goes on: "open Spatifi and play some music".
+_APP_THEN = re.compile(r"\b(open|switch to|launch|focus|close) ([\w -]+?)(?=(?:,?\s+(?:and|then)\b|,))", re.I)
+# "search" heard as a near word, in a request about the browser or the web: "open a new Chrome tab and such for cats".
+# Only where a command starts, and only with "for" after it; "such" and "surge" can't start a command anyway.
+_SEARCH_HEARD = re.compile(r"(^|[,.]\s*|\b(?:and|then)\s+)(?:such|surge|sort|surch|serch|sarch|sirch|church)(\s+for\b)", re.I)
+_CROME = re.compile(r"\bcrome(?=\s+(?:tab|tabs|window|browser)\b)", re.I)  # "open a new crome tab"
+_WRITES = re.compile(r"\b(?:type|write|send|say|message|reply|paste|dictate|enter)\b", re.I)
+_DICTATION = re.compile(r"\s*(?:type|write|dictate|enter|paste)\b", re.I)
+_WEB = re.compile(r"\b(?:tab|tabs|chrome|edge|firefox|brave|browser|google|youtube|bing|web|online|internet)\b", re.I)
 
 
 def command_words(text, words):
+    """Voice only: fixes names and verbs Whisper is known to mishear, in the places where a command has them."""
+    known = {**MISHEARD, **words}
     match = _APP_COMMAND.fullmatch(text)
-    if match and (target := {**MISHEARD, **words}.get(match[2].casefold())):
+    if match and (target := known.get(match[2].casefold())):
         return f"{match[1]} {target}{match[3]}"
+    if not _WRITES.search(text):  # "Open Crow and send the message" stays as heard: it puts words somewhere
+        text = _APP_THEN.sub(lambda m: f"{m[1]} {known.get(m[2].casefold(), m[2])}", text)
+    if not _DICTATION.match(text):
+        text = _CROME.sub("Chrome", text)
+    if _WEB.search(text):
+        text = _SEARCH_HEARD.sub(lambda m: f"{m[1]}{'S' if m[0][len(m[1])].isupper() else 's'}earch{m[2]}", text)
     return text
 
 

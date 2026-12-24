@@ -10,15 +10,15 @@ import re
 from typing import Callable, Optional
 from urllib.parse import quote_plus, unquote_plus
 
-from . import intent, policy, tools
+from . import intent, names, policy, tools
 
 log = logging.getLogger(__name__)
 
 EventFn = Callable[[str, dict], None]
 
-_FILLER = re.compile(r"^(?:hey jarvis|jarvis|okay|ok|please|can you|could you|would you|will you|i want you to|"
+_FILLER = re.compile(rf"^(?:{names.NAME}|okay|ok|please|can you|could you|would you|will you|i want you to|"
                      r"go ahead and|just|now)\b[\s,]*", re.IGNORECASE)
-_TRAIL = re.compile(r"[\s,]*\b(?:please|for me|right now|now|jarvis|thanks|thank you)$", re.IGNORECASE)
+_TRAIL = re.compile(rf"[\s,]*\b(?:please|for me|right now|now|{names.LAST}|thanks|thank you)$", re.IGNORECASE)
 _MULTI = re.compile(r"\b(?:and|then|after that|also)\b|,", re.IGNORECASE)
 NUM_WORDS = {"zero": 0, "ten": 10, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60,
              "seventy": 70, "eighty": 80, "ninety": 90, "hundred": 100, "a hundred": 100, "one hundred": 100,
@@ -67,7 +67,7 @@ def _volume(t: str):
 
 
 def _media(t: str):
-    thing = r"(?: the| this| my)?(?: music| song| track| video| playback| spotify| youtube| audio)?"
+    thing = r"(?: the| this| my| some)?(?: music| song| track| video| playback| spotify| youtube| audio)?"
     if re.fullmatch(r"pause" + thing, t):
         return [("media_control", {"action": "pause"})]
     if re.fullmatch(r"(?:resume|unpause|play)" + thing + r"(?: playing)?", t) or t in ("play music", "continue playing"):
@@ -169,7 +169,7 @@ def _search(text: str):
     said = re.sub(r"\byou tube\b", "youtube", text, flags=re.IGNORECASE)
     # "Open YouTube. Search for cats." is one request; any other second sentence is not.
     said = re.sub(r"(?i)\b(open (?:up )?" + _SITE + r")[.!]\s+(?=(?:and |then )?(?:search|look|find)\b)", r"\1 ", said)
-    said = re.sub(r"^\W*(?:hey )?jarvis\W+", "", said.strip(), flags=re.IGNORECASE)
+    said = names.PREFIX.sub("", said.strip())
     if re.search(r"[.?!]\s+\S", said):
         return None
     t = normalize(said)
@@ -204,6 +204,159 @@ def _search(text: str):
 MATCHERS = (_volume, _media, _system, _apps)
 
 
+# ---------- Stage 3: browsers, music apps, arranging windows, numbers ----------
+BROWSER_WORDS = {"google chrome": "chrome", "chrome": "chrome", "microsoft edge": "msedge", "edge": "msedge",
+                 "firefox": "firefox", "brave": "brave"}
+_B = "(?:" + "|".join(sorted(BROWSER_WORDS, key=len, reverse=True)) + ")"
+_REOPEN = re.compile(rf"(?:re ?open|bring back|restore|open again|get back)(?: the| my| that)?(?: last| previous)?"
+                     rf"(?: closed)? tab(?: (?:that |which )?i (?:just )?closed)?(?: again)?(?: (?:in|on) (?P<b>{_B}))?"
+                     rf"|undo(?: the)? clos(?:e|ed|ing)(?: the)?(?: last)? tab(?: (?:in|on) (?P<b2>{_B}))?")
+_SEARCH_WORDS = r"(?:search|look up|google)(?: (?:the web|online))?(?: for)?"
+_NEW_TAB = [re.compile(p) for p in (
+    rf"(?:open|start|make|create)(?: up)? a new (?:(?P<b>{_B}) )?(?:browser )?tab(?: (?:in|on) (?P<b2>{_B}))?"
+    rf"(?:,? (?:and|then)|,)+ {_SEARCH_WORDS} (?P<q>.+)",
+    rf"{_SEARCH_WORDS} (?P<q>.+?) (?:in|on) a new (?:(?P<b>{_B}) )?(?:browser )?tab(?: (?:in|on) (?P<b2>{_B}))?",
+)]
+_MUSIC = r"(?:some |my |a |the )?(?:music|songs?|tunes|something|playlist|tracks?)"
+_PLAY_IN = [re.compile(p) for p in (
+    rf"(?:open|start|launch|fire up)(?: up)? (?P<app>[a-z0-9 ]+?)(?:,? (?:and|then)|,)+ (?:play|put on|start)(?: {_MUSIC})?(?: on it| in it)?",
+    rf"(?:play|put on|start) {_MUSIC} (?:on|in|from|with|using) (?P<app>[a-z0-9 ]+?)",
+    rf"play (?P<app>spotify)",
+)]
+_POS = (r"(?P<pos>top left|top right|bottom left|bottom right|upper left|upper right|lower left|lower right|"
+        r"left|right|top|bottom|middle|center|centre)")
+_SNAP = [re.compile(p) for p in (
+    rf"(?:snap|move|put|dock|push|send|place|throw)(?: the| this| my)?(?: (?P<app>[a-z0-9 ]+?))?(?: window| app)? "
+    rf"(?:to|on|onto|into|in)(?: the)? {_POS}(?: half| side| corner| part)?(?: of the (?:screen|monitor|display))?",
+    rf"(?:move|send|put|throw|drag)(?: the| this| my)?(?: (?P<app>[a-z0-9 ]+?))?(?: window| app)? "
+    rf"(?:to|on|onto)(?: the| my)? (?P<pos>(?:other|next|second) (?:screen|monitor|display))",
+    rf"(?:center|centre)(?: the| this| my)?(?: (?P<app>[a-z0-9 ]+?))?(?: window| app)?",
+)]
+_THIS = {"", "this", "it", "that", "current", "this window", "the window", "window", "the current"}
+_SHOW_NUMBERS = re.compile(r"(?:show|display|give me|put|turn on)(?: me)?(?: the)? (?:numbers|number labels|labels)"
+                           r"(?: on (?:the )?(?:screen|buttons|links|everything|it|this))?|number (?:the )?(?:buttons|links|"
+                           r"everything|the screen)|what can i click")
+_HIDE_NUMBERS = re.compile(r"(?:hide|clear|remove|turn off|close)(?: the)? (?:numbers|number labels|labels|mouse grid|grid)"
+                           r"|stop showing (?:the )?(?:numbers|grid)")
+_SHOW_GRID = re.compile(r"(?:show|display|open|turn on|bring up)(?: me)?(?: the| a)? (?:mouse )?grid|mouse grid")
+_GRID_CLICK = re.compile(r"(?P<kind>double |right )?click(?: on)?(?: number| box)?(?: (?P<n>\d|[a-z]+))?")
+_GRID_ZOOM = re.compile(r"(?:zoom(?: in)?(?: to| on| into)?|go(?: to)?|number|box) (?P<n>\d|[a-z]+)|(?P<n2>\d|[a-z]+)")
+SMALL_NUMBERS = {w: i for i, w in enumerate(("zero one two three four five six seven eight nine ten eleven twelve "
+                                              "thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty").split())}
+SMALL_NUMBERS.update({"to": 2, "too": 2, "for": 4, "won": 1, "ate": 8})
+_CLICK_NUMBER = re.compile(r"(?:click|press|tap|choose|select|pick|open)(?: on)?(?: number| item| link| button)? "
+                           r"(?P<n>\d{1,3}|[a-z]+)|(?:number) (?P<n2>\d{1,3}|[a-z]+)")
+
+
+def _cell(word: str) -> Optional[int]:
+    n = int(word) if word and word.isdigit() else SMALL_NUMBERS.get(word or "")
+    return n if n and 1 <= n <= 9 else None
+
+
+def _browser_steps(named: str = "") -> Optional[list]:
+    """Bring the named browser (or the one in use) to the front, or open it."""
+    exe = BROWSER_WORDS.get(named or "")
+    if not exe:
+        front = tools.snapshot()
+        if front and front.exe in policy.BROWSERS:
+            return []
+        windows = [tools.snapshot(h) for h, _ in tools._top_windows()]
+        exe = next((w.exe for w in windows if w and w.exe in policy.BROWSERS), "") or tools.default_browser() or "chrome"
+    front = tools.snapshot()
+    if front and front.exe == exe:
+        return []
+    name = tools.APP_NAMES.get(exe, exe)
+    return [("focus_window", {"title_contains": name})] if tools.windows_of(exe) else [("open_app", {"name": name})]
+
+
+def _stage3(t: str) -> Optional[list]:
+    m = _REOPEN.fullmatch(t)
+    if m:
+        return _browser_steps(m.group("b") or m.group("b2")) + [("press_keys", {"keys": "ctrl+shift+t"})]
+    for pattern in _NEW_TAB:
+        m = pattern.fullmatch(t)
+        if m and not _NOT_A_QUERY.fullmatch(m.group("q")):
+            return _browser_steps(m.group("b") or m.group("b2")) + [
+                ("press_keys", {"keys": "ctrl+t"}), ("type_text", {"text": m.group("q"), "press_enter": True})]
+    for pattern in _PLAY_IN:
+        m = pattern.fullmatch(t)
+        if m:
+            app = tools.resolve_app(m.group("app"))
+            if not app or tools.APP_ALIASES.get(app.lower(), app.lower()) in policy.BROWSERS:
+                return None  # "play music on YouTube" is a website: the AI handles it
+            exe = tools.APP_ALIASES.get(app.lower(), app.lower())
+            show = ("focus_window", {"title_contains": app}) if tools.windows_of(app) or tools.windows_of(exe) \
+                else ("open_app", {"name": app})
+            return [show, ("media_control", {"action": "play", "app": app})]
+    for pattern in _SNAP:
+        m = pattern.fullmatch(t)
+        if m:
+            pos = m.groupdict().get("pos") or "center"
+            name = (m.group("app") or "").strip()
+            if name in _THIS:
+                return [("snap_window", {"position": pos})]
+            app = tools.resolve_app(name)
+            return [("focus_window", {"title_contains": app}), ("snap_window", {"position": pos})] if app else None
+    if _SHOW_GRID.fullmatch(t):
+        return [("show_grid", {})]
+    if tools.grid_showing():
+        m = _GRID_CLICK.fullmatch(t)
+        if m:
+            n = _cell(m.group("n")) if m.group("n") else None
+            if m.group("n") and not n:
+                return None
+            x, y = tools.grid_point(n)
+            kind = (m.group("kind") or "").strip()
+            return [("_use_grid", {}), ("click_at", {"x": x, "y": y, "double": kind == "double", "right": kind == "right"}),
+                    ("_hide_numbers", {})]
+        m = _GRID_ZOOM.fullmatch(t)
+        if m and _cell(m.group("n") or m.group("n2")):
+            return [("grid_zoom", {"cell": _cell(m.group("n") or m.group("n2"))})]
+    if _SHOW_NUMBERS.fullmatch(t):
+        return [("show_numbers", {})]
+    if _HIDE_NUMBERS.fullmatch(t):
+        return [("_hide_numbers", {})]
+    m = _CLICK_NUMBER.fullmatch(t)
+    if m and tools.numbers_showing():
+        word = m.group("n") or m.group("n2")
+        n = int(word) if word.isdigit() else SMALL_NUMBERS.get(word)
+        if n:
+            return [("_use_numbers", {}), ("click_element", {"index": n - 1}), ("_hide_numbers", {})]
+    return None
+
+
+CLOSING = {"close_window", "close_app_windows"}
+_SPLIT = re.compile(r"\s*(?:,\s*)?\b(?:and then|and also|then|and|after that|also)\b\s*|\s*,\s*")
+
+
+def _single(t: str) -> Optional[list]:
+    if re.fullmatch(r"close (?:this|the|the current) window", t):
+        return [("close_window", {})]
+    if re.fullmatch(r"close (?:this|the|the current) tab", t):
+        return [("press_keys", {"keys": "ctrl+w"})]
+    for matcher in (_stage3, *MATCHERS):
+        plan = matcher(t)
+        if plan:
+            return plan
+    return None
+
+
+def _chain(t: str) -> Optional[list]:
+    """Two to four simple commands in a row, e.g. "open Notepad and set the volume to 20". All of them must be
+    understood, or the whole request goes to the AI."""
+    parts = [p.strip(" ,") for p in _SPLIT.split(t) if p and p.strip(" ,")]
+    if not 2 <= len(parts) <= 4:
+        return None
+    plan = []
+    for part in parts:
+        steps = _single(part)
+        if not steps or any(n.startswith("_") or n in CLOSING or (n, a.get("keys")) == ("press_keys", "ctrl+w")
+                            for n, a in steps):
+            return None  # closing something stays a request of its own
+        plan += steps
+    return plan
+
+
 STOP_WORDS = {"stop", "cancel", "never mind", "nevermind", "stop it", "forget it", "abort", "nothing", "no"}
 
 
@@ -211,25 +364,24 @@ def match(text: str) -> Optional[list[tuple[str, dict]]]:
     t = normalize(text)
     if t in STOP_WORDS or intent.is_withdrawn(text):
         return [("_stop", {})]
+    from . import help as help_card
+    if help_card.asked(t):
+        return [("_help", {})]
     if intent.is_read_only(text):  # questions, "don't ...", quoted commands
         plan = _system(t)
         return plan if plan and plan[0][0] in policy.OBSERVE and not text.strip().startswith(('"', "“", "'", "‘")) else None
-    if re.fullmatch(r"close (?:this|the|the current) window", t):
-        return [("close_window", {})]
-    if re.fullmatch(r"close (?:this|the|the current) tab", t):
-        return [("press_keys", {"keys": "ctrl+w"})]
+    if plan := _stage3(t):  # before searches: "search for cats in a new Chrome tab"
+        return plan
     if found := _search(text):
         return [("open_url", {"url": SEARCH_URLS[found[0]] + quote_plus(found[1])})]
-    if re.search(r"[.?!]\s+\S", re.sub(r"^\W*(?:hey )?jarvis\W+", "", text.strip(), flags=re.IGNORECASE)):
+    if re.search(r"[.?!]\s+\S", names.PREFIX.sub("", text.strip())):
         return None  # more than one sentence
     t = re.sub(r"(screenshot|screen ?grab) and save it$", r"\1", t)
-    if not t or len(t) > 60 or _MULTI.search(t):
-        return None  # long or multi-step requests go to the AI
-    for matcher in MATCHERS:
-        plan = matcher(t)
-        if plan:
-            return plan
-    return None
+    if not t or len(t) > 90:
+        return None  # long requests go to the AI
+    if _MULTI.search(t):
+        return _chain(t)  # several simple commands, or the AI
+    return _single(t) if len(t) <= 60 else None
 
 
 def _reply(name: str, args: dict, outcome: policy.Outcome) -> str:
@@ -240,9 +392,15 @@ def _reply(name: str, args: dict, outcome: policy.Outcome) -> str:
             return f"{args['title_contains']} isn't open right now. Say open {args['title_contains']} to start it."
         if name == "close_app_windows" and "no open windows" in outcome.message:
             return f"{args['app']} isn't open."
-        return outcome.message.removeprefix("Error: ").split(". ")[0].rstrip(".").capitalize() + "."
+        from .plain import say
+        return say(outcome.message)
     if name == "press_keys":
-        return "Closed the tab."
+        return {"ctrl+w": "Closed the tab.", "ctrl+shift+t": "Reopened your last closed tab.",
+                "ctrl+t": "Opened a new tab."}.get(policy.normal_keys(args["keys"]), f"Pressed {args['keys']}.")
+    if name == "type_text":
+        return f"Searched for {args['text']}." if args.get("press_enter") else f"Typed {args['text']}."
+    if name == "media_control" and args.get("app") and outcome.message == "Playing.":
+        return f"Playing music in {args['app']}."
     if name == "open_app":
         return f"Opened {args['name']}."
     if name == "focus_window":
@@ -252,7 +410,19 @@ def _reply(name: str, args: dict, outcome: policy.Outcome) -> str:
             if args["url"].startswith(start):
                 return f"Here's what {SITE_NAMES[site]} has for {unquote_plus(args['url'][len(start):])}."
         return f"Opening {args['url'].split('//')[-1].removeprefix('www.')}."
+    if name == "snap_window":
+        return outcome.message.replace("Moved '", "Moved “").replace("' to", "” to") if outcome.message else "Done."
     return outcome.message
+
+
+def _summary(done: list) -> str:
+    """One sentence per step that changed something. Getting a window to the front is only worth saying alone."""
+    said = [text for name, text in done if name not in ("focus_window", "open_app") or len(done) == 1]
+    if not said:
+        said = [text for _, text in done]
+    if len(done) > 1 and done[0][0] == "open_app":
+        said.insert(0, done[0][1])
+    return " ".join(said)
 
 
 class Reply(str):
@@ -268,17 +438,49 @@ class Reply(str):
 
 def try_handle(text: str, confirm: Callable[[str], bool], on_event: Optional[EventFn] = None,
                stopped: Callable[[], bool] = lambda: False) -> Optional[Reply]:
-    """Run the command if it's a simple one. None means only "no match": once an action was tried, it is never
-    handed to the AI, which could do it a second time."""
+    """Run the command if it's a simple one, or a few simple ones in a row. None means only "no match": once an
+    action was tried, it is never handed to the AI, which could do it a second time. Each step is checked before the
+    next one starts, and the reply says exactly which steps worked."""
     plan = match(text)
     if not plan:
         return None
     emit = on_event or (lambda kind, data: None)
     tools.begin_request(text, stopped)
-    name, args = plan[0]
-    if name == "_stop":
+    if plan[0][0] == "_stop":
         return Reply.of("Okay.")
-    emit("tool", {"name": name, "args": args, "label": tools.label(name, args), "fast": True})
-    outcome = policy.perform(name, args, confirm)
-    emit("tool_result", {"name": name, "result": outcome.message, "status": outcome.status})
-    return Reply.of(_reply(name, args, outcome), outcome.status)
+    if plan[0][0] == "_help":
+        from . import help as help_card
+        emit("help", {})
+        return Reply.of(help_card.spoken())
+    done = []
+    for name, args in plan:
+        if name == "_use_grid":
+            if not tools.use_grid():
+                return Reply.of("The grid is out of date. Say show grid again.", "failed")
+            continue
+        if name == "_use_numbers":
+            if not tools.use_numbers():
+                return Reply.of("The numbers are out of date. Say show numbers again.", "failed")
+            continue
+        if name == "_hide_numbers":
+            tools.hide_numbers()
+            emit("numbers", {"marks": []})
+            if not done:
+                return Reply.of("Okay, numbers hidden.")
+            continue
+        emit("tool", {"name": name, "args": args, "label": tools.label(name, args), "fast": True})
+        outcome = policy.perform(name, args, confirm)
+        emit("tool_result", {"name": name, "result": outcome.message, "status": outcome.status})
+        if name == "show_numbers" and outcome.ok:
+            emit("numbers", {"marks": outcome.extra or []})
+        if name in ("show_grid", "grid_zoom") and outcome.ok:
+            emit("grid", {"cells": outcome.extra or []})
+        if not outcome.ok:
+            failed = _reply(name, args, outcome)
+            if not done:
+                return Reply.of(failed, outcome.status)
+            # Honest partial result: what worked, then what didn't. Nothing after it is tried.
+            return Reply.of(f"{_summary(done)} But the next step didn't work. {failed}",
+                            outcome.status if outcome.ends_request else "failed")
+        done.append((name, _reply(name, args, outcome)))
+    return Reply.of(_summary(done))

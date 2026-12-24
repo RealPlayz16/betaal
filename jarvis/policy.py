@@ -16,7 +16,8 @@ from . import intent
 log = logging.getLogger("jarvis.policy")
 
 APPROVAL_LIFETIME_S = 60.0
-OBSERVE = {"list_windows", "read_screen", "take_screenshot", "wait", "current_time"}
+OBSERVE = {"list_windows", "read_screen", "take_screenshot", "wait", "current_time", "show_numbers", "show_grid",
+           "grid_zoom"}
 # These don't act on a window, so there's no target to check.
 NO_TARGET = {"open_app", "open_url", "focus_window", "set_volume", "media_control", "lock_screen",
              "save_screenshot", "scroll", "run_command", "close_app_windows"}
@@ -157,8 +158,12 @@ def _perform(tools, req: Request, name: str, args: dict, confirm, fn) -> Outcome
     missing = [k for k in tools.TOOLS[name][2]["required"] if args.get(k) in (None, "")]
     if missing:
         return Outcome("failed", f"Error: {name} needs {', '.join(missing)}.")
+    from . import extras
+    if name in extras.TOOLS and not extras.on():
+        return Outcome("blocked", extras.off_reply("mouse grid" if "grid" in name else "show numbers"), terminal=True)
     if name == "type_text" and not _TEXT_ENTRY.search(intent.plain(req.text)):
-        return Outcome("blocked", "Please say what to type and where.", terminal=True)
+        from .plain import TYPE_GUARD
+        return Outcome("blocked", TYPE_GUARD, terminal=True)
     reason = _out_of_scope(tools, req, name, args)
     if reason:
         return Outcome("blocked", f"Error: not done. {reason}")
@@ -171,6 +176,14 @@ def _perform(tools, req: Request, name: str, args: dict, confirm, fn) -> Outcome
         if req.named and target.exe not in req.named:
             wanted = ", ".join(sorted(tools.APP_NAMES.get(e, e) for e in req.named))
             return Outcome("failed", f"Error: not done. The user asked for {wanted}, but "
+                                     f"{tools.APP_NAMES.get(target.exe, target.exe)} is in front. Call focus_window first.")
+
+    if name == "snap_window" and target is not None:
+        # "Move Chrome to the left" must never move whatever happens to be in front.
+        mentioned = intent.mentioned_apps(req.text)
+        if mentioned and target.exe not in mentioned:
+            wanted = ", ".join(sorted(tools.APP_NAMES.get(e, e) for e in mentioned))
+            return Outcome("failed", f"Error: not moved. The user asked for {wanted}, but "
                                      f"{tools.APP_NAMES.get(target.exe, target.exe)} is in front. Call focus_window first.")
 
     if name in ("open_url", "open_app") and (name, str(args)) in req.opened:
@@ -295,7 +308,7 @@ def false_claim(reply: str) -> bool:
 
 CHECK_AGAIN = ("No tool result shows that this happened. Do it now with the tools, or say plainly that you "
                "haven't done it and why.")
-NOT_DONE = "I couldn't do that, so nothing was changed."
+from .plain import NOT_DONE  # noqa: E402  (words for people; see plain.py)
 NOT_FINISHED = "I only got part of that done. The last step didn't work."
 
 

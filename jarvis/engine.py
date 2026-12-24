@@ -13,7 +13,7 @@ import winsound
 import numpy as np
 from PySide6.QtCore import QObject, Signal
 
-from . import audio, config, fastpath, intent, logs
+from . import audio, config, fastpath, intent, logs, memory, personal, reminders
 from . import stt as stt_mod
 from .references import References
 from .interrupt import Listener, control
@@ -24,8 +24,9 @@ log = logging.getLogger("jarvis.engine")
 
 CONFIRM_TIMEOUT_S = 45.0
 FOLLOWUP_S = 6.0          # time to start speaking
+REMINDER_CHECK_S = 2.0  # how often to look for due timers and reminders
 FOLLOWUP_SPEECH_S = 10.0  # and then to finish. Endless talk is a video, not a follow-up
-ADMISSION_S = 12.0        # how long to wait for a yes to a request heard without "Hey Jarvis"
+ADMISSION_S = 12.0        # how long to wait for a yes to a request heard without "Hey Betaal"
 
 
 def ending(text):
@@ -75,9 +76,14 @@ class Engine(QObject):
     failure = Signal(str, str)             # message, details
     models_changed = Signal(list, str)     # installed models, current
     start_failed = False  # opening the app again then starts it afresh
-    wake_changed = Signal(bool)            # "Hey Jarvis" listening on/off
+    wake_changed = Signal(bool)            # "Hey Betaal" listening on/off
     word_suggested = Signal(str)
     ready = Signal(str)                    # description of the brain
+    numbers = Signal(list)                 # (number, left, top, right, bottom) on screen; empty hides them
+    grid = Signal(list)                    # the mouse grid's 9 boxes, same shape
+    idle_level = Signal(float)             # microphone level between requests, 0..1, only while the guide shows it
+    practice_woke = Signal()
+    help_requested = Signal()              # show the "What can I say?" card               # the wake word was heard during the guide's practice; nothing else happens
 
     def __init__(self) -> None:
         super().__init__()
@@ -104,6 +110,7 @@ class Engine(QObject):
         self._quitting = threading.Event()
         self._busy = threading.Event()
         self._next_id = 1
+        self._reminders_at = 0.0             # when to look for due timers and reminders next (monotonic)
         self._thread = threading.Thread(target=self._main, name="jarvis-engine", daemon=True)
         self.stt = self.voice = self.agent = self.mic = self.wake = None
         self.wake_enabled = config.WAKE_WORD_ENABLED
@@ -124,6 +131,15 @@ class Engine(QObject):
             self._muted = False
             self._voice_pending = True
             self._queue.put(("voice", self._generation))
+
+    # ----- the first-start guide -----
+    metering = False   # send idle_level while waiting for the wake word
+    practice = False   # wake word practice: count it, don't start listening for a command
+
+    def use_microphone(self, name: str) -> None:
+        """Switch to another microphone now (the guide's choice), on the engine's own thread."""
+        config.MIC_DEVICE = name
+        self.audio_changed()
 
     def submit_text(self, text: str, generation: int | None = None) -> None:
         """Pass the generation from when the user hit Send if there was a delay, so a Stop in between counts."""
@@ -365,25 +381,30 @@ class Engine(QObject):
         self.voice = Voice()
         self.voice.on_device_error = self.audio_changed
         self.voice.warm()
-        from .agent_ollama import OllamaAgent, ensure_ollama_running
-        self.state.emit("starting", "Starting Betaal", "Starting the local AI…")
-        if ensure_ollama_running():
-            log.info("Ollama was not running; started it")
-        if config.BUNDLED:
-            client = OllamaAgent.connect()
-            if config.OLLAMA_MODEL not in {m.model for m in client.list().models}:
-                local_ai.pull(client, config.OLLAMA_MODEL, lambda done: self.state.emit(
-                    "starting", "Setting up Betaal (2 of 2)", f"Downloading the AI, only once · {done}"),
-                    self._quitting.is_set)
-        self.agent = OllamaAgent()
-        self.state.emit("starting", "Starting Betaal", f"Loading {self.agent.model} onto the GPU…")
-        self.agent.warm_up()
-        brain = f"{self.agent.model}, local"
+        if not config.AI:  # Betaal Small: instant commands only, no AI server or download
+            from .edition import NoAI
+            self.agent = NoAI()
+            brain = config.EDITION_TITLE
+        else:
+            from .agent_ollama import OllamaAgent, ensure_ollama_running
+            self.state.emit("starting", "Starting Betaal", "Starting the local AI…")
+            if ensure_ollama_running():
+                log.info("Ollama was not running; started it")
+            if config.BUNDLED:
+                client = OllamaAgent.connect()
+                if config.OLLAMA_MODEL not in {m.model for m in client.list().models}:
+                    local_ai.pull(client, config.OLLAMA_MODEL, lambda done: self.state.emit(
+                        "starting", "Setting up Betaal (2 of 2)", f"Downloading the AI, only once · {done}"),
+                        self._quitting.is_set)
+            self.agent = OllamaAgent()
+            self.state.emit("starting", "Starting Betaal", f"Loading {self.agent.model} onto the GPU…")
+            self.agent.warm_up()
+            brain = f"{self.agent.model}, local"
         self._emit_models()
         self._connect_audio(refresh=False)
         self.alive = True
         self.ready.emit(f"{brain} · speech on {self.stt.device}")
-        how = ("Say “Hey Jarvis” or press " if self.wake_enabled and self.wake else "Press ") + config.TALK_HOTKEY.title()
+        how = (f"Say “{config.WAKE_PHRASE}” or press " if self.wake_enabled and self.wake else "Press ") + config.TALK_HOTKEY.title()
         if self.mic:
             self.state.emit("ready", "Betaal is ready", f"{how} and speak.")
 
@@ -394,8 +415,36 @@ class Engine(QObject):
             except Exception:
                 log.exception("listing models failed")
 
+    def _ring_due(self) -> None:
+        """Say any timers and reminders that are due. Ones that came due while the PC was off or asleep are said
+        as missed. Checked between requests, so a reminder never interrupts a question Betaal is asking."""
+        self._reminders_at = time.monotonic() + REMINDER_CHECK_S
+        try:
+            due = reminders.take_due()
+        except Exception:
+            log.exception("reminder check failed")
+            return
+        if not due:
+            return
+        text = " ".join(reminders.announcement(item) for item in due)
+        rid, self._next_id = self._next_id, self._next_id + 1
+        self.request_started.emit(rid, "Missed reminder" if all(i.get("missed") for i in due) else "Reminder", "system")
+        self.request_finished.emit(rid, text, "ok")
+        self.state.emit("speaking", "Reminder", text)
+        cancel = threading.Event()
+        self._busy.set()
+        try:
+            self._arm(cancel)
+            self._speak(text, cancel)
+        finally:
+            self._arm(None)
+            self._busy.clear()
+        self.state.emit("done", "Reminder", text)
+
     def _loop(self) -> None:
         while not self._quitting.is_set():
+            if time.monotonic() >= self._reminders_at:
+                self._ring_due()
             if (not self._suspended and self._retry_audio_at is not None
                     and time.monotonic() >= self._retry_audio_at and not self._audio_pending):
                 self._connect_audio()
@@ -407,8 +456,15 @@ class Engine(QObject):
                 generation = self._generation
                 try:
                     frame = self.mic.read_frame(timeout=0.05)
+                    if frame is not None and self.metering:
+                        self._meter(frame)
                     if (frame is None or self._audio_pending or not self._listening_for_wake()
                             or not self.wake.feed(frame)):
+                        continue
+                    if self.practice:
+                        log.info("wake word heard (practice)")
+                        self.practice_woke.emit()
+                        self.wake.reset()
                         continue
                 except Exception as error:
                     self._offline(error)
@@ -498,6 +554,15 @@ class Engine(QObject):
 
     # ---------- listening ----------
     # ---------- wake word ----------
+    _metered_at = 0.0
+
+    def _meter(self, frame) -> None:
+        now = time.monotonic()
+        if now - self._metered_at > 0.05:
+            self._metered_at = now
+            rms = float(np.sqrt(np.mean((frame.astype(np.float32) / 32768) ** 2)))
+            self.idle_level.emit(min(1.0, rms * 12))
+
     def _listening_for_wake(self) -> bool:
         # Session eligibility. The queue separately gates reads during a device reset.
         return bool(not self._suspended and self.wake_enabled and self.wake and self.mic and not self._muted
@@ -584,11 +649,11 @@ class Engine(QObject):
             self.state.emit("listening", "Listening…", "Go ahead" if after_wake else "Speak now")
             if not again:
                 _chime()
-            # After "Hey Jarvis" keep what's already buffered, so "Hey Jarvis, open Notepad" works in one breath.
+            # After "Hey Betaal" keep what's already buffered, so "Hey Betaal, open Notepad" works in one breath.
             text = None
             audio = self._record(cancel.is_set, flush=not after_wake, after_name=after_wake)
             if getattr(self.mic, "tail", False) is True and not cancel.is_set():
-                # Most likely the end of "Hey Jarvis" and then a pause. Keep listening for the request.
+                # Most likely the end of "Hey Betaal" and then a pause. Keep listening for the request.
                 text = self.stt.transcribe(audio)
                 if not (control(text) or fastpath.match(text)):
                     log.info("only the name so far, still listening")
@@ -624,13 +689,13 @@ class Engine(QObject):
                     if not again and not cancel.is_set():  # it just asked, so it must also listen
                         self._arm(None)
                         return self._handle_voice(generation, again=True)
-                self.state.emit("done", "Didn't catch that", f"I heard “{text}”. Say “Hey Jarvis” and try again.")
+                self.state.emit("done", "Didn't catch that", f"I heard “{text}”. Say “{config.WAKE_PHRASE}” and try again.")
                 return
             self._last_retry = -100.
             if phrase := control(text):
                 self._interrupt(phrase, cancel)
                 if not self._muted:
-                    self.state.emit("done", "Okay", "Say “Hey Jarvis” when you need me." if self.wake_enabled else "")
+                    self.state.emit("done", "Okay", f"Say “{config.WAKE_PHRASE}” when you need me." if self.wake_enabled else "")
                 return
             self._conversation(text, "voice", cancel)
         finally:
@@ -667,7 +732,7 @@ class Engine(QObject):
                 passive = False  # picks a window Betaal just asked about, or only asks the time
             chat = passive and intent.is_chat(text, bool(history)) and hasattr(self.agent, "chat_followup")
             if passive and not chat:
-                # Nobody said "Hey Jarvis", so this could be the TV. Check first, unless the action asks by itself.
+                # Nobody said "Hey Betaal", so this could be the TV. Check first, unless the action asks by itself.
                 plan = fastpath.match(text)
                 asks = bool(plan) and (plan[0][0] in ("close_app_windows", "close_window") or plan[0][1].get("keys") == "ctrl+w")
                 if not (plan or intent.sounds_like_a_command(text)) or not (asks or self._confirm(text, cancel, admission=True)):
@@ -743,7 +808,8 @@ class Engine(QObject):
     def _request_body(self, text, source, cancel, chat_history=None):
         rid, self._next_id = self._next_id, self._next_id + 1
         self.request_started.emit(rid, text, source)
-        log.info("request %d (%s): %s", rid, source, text)
+        private = memory.private() or personal.is_personal(text)
+        log.info("request %d (%s): %s", rid, source, "(private)" if private else text)
         self.state.emit("thinking", "Thinking…", f"“{text}”")
 
         def on_event(kind: str, data: dict) -> None:
@@ -754,6 +820,12 @@ class Engine(QObject):
                 self.state.emit("acting", data["label"] + "…", f"“{text}”")
             elif kind == "tool_result":
                 self.request_step_result.emit(rid, data["result"])
+            elif kind == "numbers":
+                self.numbers.emit(list(data["marks"]))
+            elif kind == "grid":
+                self.grid.emit(list(data["cells"]))
+            elif kind == "help":
+                self.help_requested.emit()
 
         try:
             if chat_history is not None:
@@ -769,9 +841,10 @@ class Engine(QObject):
             status, reply = "stopped", "Audio disconnected."
         except Exception as error:
             log.exception("request %d failed", rid)
-            status, reply = "error", f"Something went wrong: {error}"
+            from .plain import CRASHED
+            status, reply = "error", CRASHED  # the details go to the Activity window and the log
             self.failure.emit(f"{type(error).__name__}: {error}", traceback.format_exc())
-        log.info("request %d -> %s: %s", rid, status, reply)
+        log.info("request %d -> %s: %s", rid, status, "(private)" if private else reply)
         # The windows know three endings; anything that didn't work is shown as an error.
         shown = {"ok": "ok", "declined": "ok", "stopped": "stopped"}.get(status, "error")
         self.request_finished.emit(rid, str(reply), shown)

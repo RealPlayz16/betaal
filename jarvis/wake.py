@@ -1,9 +1,12 @@
-"""Optional "Hey Jarvis" wake word with openWakeWord."""
+"""Optional "Hey Betaal" (or "Hey Jarvis") wake word with openWakeWord."""
+from pathlib import Path
+
 import numpy as np
 
 from . import config
 
 CHUNK = 1280  # 80 ms at 16 kHz, what openWakeWord expects
+OWN = Path(__file__).with_name("wakewords")  # models trained for Betaal; others come with openWakeWord
 
 
 class WakeWord:
@@ -11,11 +14,12 @@ class WakeWord:
         import openwakeword
         from openwakeword.model import Model
 
+        own = OWN / f"{config.WAKE_WORD_MODEL}.onnx"
         try:  # one-time download of the small model files; skipped when they're already there
-            openwakeword.utils.download_models([config.WAKE_WORD_MODEL])
+            openwakeword.utils.download_models(["hey_jarvis"])
         except Exception:
             pass
-        self._model = Model(wakeword_models=[config.WAKE_WORD_MODEL], inference_framework="onnx")
+        self._model = Model(wakeword_models=[str(own) if own.exists() else "hey_jarvis"], inference_framework="onnx")
         self._buffer = np.zeros(0, dtype=np.int16)
         self.threshold = config.WAKE_WORD_THRESHOLD
 

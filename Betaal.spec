@@ -18,6 +18,7 @@ binaries += collect_dynamic_libs("vosk")
 datas = []
 datas += collect_data_files("faster_whisper")          # Silero VAD model it ships
 datas += collect_data_files("openwakeword")            # "Hey Jarvis" + feature models
+datas += [("jarvis/wakewords", "jarvis/wakewords")]    # "Hey Betaal"
 datas += collect_data_files("_sounddevice_data")       # PortAudio DLL
 datas += [("assets/betaal.ico", ".")]
 
@@ -50,8 +51,8 @@ exe = EXE(
         ffi=FixedFileInfo(filevers=(1, 1, 0, 0), prodvers=(1, 1, 0, 0)),
         kids=[StringFileInfo([StringTable("040904B0", [
             StringStruct("CompanyName", "Ishaan"), StringStruct("FileDescription", "Betaal"),
-            StringStruct("ProductName", "Betaal"), StringStruct("ProductVersion", "1.1.0"),
-            StringStruct("FileVersion", "1.1.0"), StringStruct("LegalCopyright", "© 2026 Ishaan")])]),
+            StringStruct("ProductName", "Betaal"), StringStruct("ProductVersion", "1.2.0"),
+            StringStruct("FileVersion", "1.2.0"), StringStruct("LegalCopyright", "© 2026 Ishaan")])]),
             VarFileInfo([VarStruct("Translation", [1033, 1200])])]),
     upx=False,
 )

@@ -106,7 +106,7 @@ class Microphone:
             self._stream.close()
 
     def flush(self) -> None:
-        """Drop buffered audio (e.g. Jarvis's own voice) before listening."""
+        """Drop buffered audio (e.g. Betaal's own voice) before listening."""
         while not self._frames.empty():
             try:
                 self._frames.get_nowait()
@@ -126,8 +126,8 @@ class Microphone:
     def record_utterance(self, should_stop=lambda: False, on_level=None, flush=True, adaptive=True,
                          after_name=False) -> np.ndarray | None:
         """Record from the first speech until a pause. Returns float32 audio, or None.
-        flush=False keeps audio already buffered, e.g. a command said right after "Hey Jarvis".
-        after_name: a short sound right at the start is marked as `tail`. It is probably the end of "Jarvis"."""
+        flush=False keeps audio already buffered, e.g. a command said right after "Hey Betaal".
+        after_name: a short sound right at the start is marked as `tail`. It is probably the end of "Betaal"."""
         if flush:
             self.flush()
         voiced: list[np.ndarray] = []
