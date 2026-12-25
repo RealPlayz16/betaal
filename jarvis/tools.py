@@ -984,10 +984,21 @@ if MAC:  # everything above that touches the real desktop, done the Mac way
         want = app.strip().lower()
         return _mac.running_app(APP_ALIASES.get(want, _mac.apps.short_name("", want))) is not None
 
+    def _send_keys(keys: str) -> None:
+        _mac.send_keys(keys)
+        front = _mac.fg_hwnd() if keys == "ctrl+t" else 0
+        if front and _mac.window_exe(front) in BROWSERS:  # Safari doesn't always put the cursor in the address bar
+            for _ in range(5):
+                _sleep(0.15)
+                if (_mac.focused_control() or ("", False))[0] == "Edit":
+                    return
+            if not request.stopped() and _mac.fg_hwnd() == front:
+                _mac.send_keys("ctrl+l")
+
     _fg_hwnd, _window_pid, _window_exe, _window_text = (_mac.fg_hwnd, _mac.window_pid, _mac.window_exe, _mac.window_text)
     _is_minimized, _top_windows, _bring_to_front = _mac.is_minimized, _mac.top_windows, _mac.bring_to_front
     _launch, _open_in_browser, default_browser = _mac.launch, _mac.open_in_browser, _mac.default_browser
-    _send_keys, _write_text, _knows_keys = _mac.send_keys, _mac.write_text, _mac.knows_keys
+    _write_text, _knows_keys = _mac.write_text, _mac.knows_keys
     _click_point, _control_at, _focused_control = _mac.click_point, _mac.control_at, _mac.focused_control
     _collect_elements, _screen_rect = _mac.collect_elements, _mac.screen_rect
     _post_close, _quit_if_empty = _mac.post_close, _mac.quit_if_empty

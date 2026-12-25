@@ -87,6 +87,19 @@ class Commands(MacCase):
         self.assertNotIn("Medium", said)
 
 
+class NewTab(unittest.TestCase):
+    def sent(self, exe, focus):
+        with mock.patch.multiple(desktop, send_keys=mock.DEFAULT, fg_hwnd=lambda: 7, window_exe=lambda _: exe,
+                                 focused_control=lambda: focus) as fakes, mock.patch.object(tools, "_sleep"):
+            tools._send_keys("ctrl+t")
+        return [call.args[0] for call in fakes["send_keys"].call_args_list]
+
+    def test_the_cursor_goes_to_the_address_bar_when_the_browser_forgets(self):
+        self.assertEqual(self.sent("safari", ("Pane", False)), ["ctrl+t", "ctrl+l"])
+        self.assertEqual(self.sent("safari", ("Edit", False)), ["ctrl+t"])
+        self.assertEqual(self.sent("terminal", ("Pane", False)), ["ctrl+t"])
+
+
 class Permissions(MacCase):
     def test_without_accessibility_nothing_is_pressed_moved_or_closed(self):
         with mock.patch.object(tools, "_not_allowed", return_value=desktop.NEED_ACCESS):
