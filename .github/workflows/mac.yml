@@ -3,7 +3,7 @@ on:
   push:
     branches: [mac]
 concurrency:
-  group: mac
+  group: mac-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: write
@@ -21,22 +21,23 @@ jobs:
         with:
           python-version: "3.12"
       - name: Build
+        id: build
         run: mac/build.sh
       - name: Shared tests on the Mac code
         run: BETAAL_TEST_WINDOWS_WORDS=1 QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -t . 2>&1 | tail -80
         shell: bash -o pipefail {0}
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
       - name: Mac tests
         run: QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest tests.test_mac
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
       - name: The built app loads all its parts
         run: dist/Betaal.app/Contents/MacOS/Betaal --voice-self-test
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
       - name: Use the real app on this Mac
         run: |
           mac/ci-permissions.sh
           .venv/bin/python -m mac.live_test
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
       - name: Keep the results in a draft, which only the owner can see
         if: ${{ always() }}
         env:
@@ -46,7 +47,7 @@ jobs:
           (cd live 2>/dev/null && zip -qr ../live.zip .) || true
           files=$(ls live.zip dist/Betaal-Small-Mac.dmg 2>/dev/null)
           gh release create "run-${{ github.run_number }}-${{ matrix.os }}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Mac test build ${{ github.run_number }} ${{ matrix.os }}" --notes "Test build" $files
-  windows:
+  windows:  # the shared code must keep working there
     runs-on: windows-latest
     timeout-minutes: 30
     steps:

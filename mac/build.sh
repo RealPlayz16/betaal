@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 python3.12 -m venv .venv
-.venv/bin/python -m pip install --quiet --require-hashes --only-binary :all: -r mac/requirements.lock
+.venv/bin/python -m pip install --quiet --require-hashes --only-binary :all: --no-binary srt -r mac/requirements.lock
 .venv/bin/python mac/models.py          # the wake word parts and the "stop" listener, checked against voice-models.json
 
 rm -rf build dist
