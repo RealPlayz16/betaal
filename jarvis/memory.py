@@ -164,7 +164,7 @@ def matching(about: str) -> list[dict]:
 
 def latest() -> dict | None:
     found = notes()
-    return max(found, key=lambda n: n["saved"]) if found else None
+    return max(found, key=lambda n: (n["saved"], n["id"])) if found else None
 
 
 _QUESTION = re.compile(r"(?:what|what's|whats|when|when's|where|where's|who|who's|which|how|is|are|do|does|did|"

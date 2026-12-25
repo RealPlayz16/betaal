@@ -25,3 +25,7 @@ sleep 3
 SwitchAudioSource -t input -s "BlackHole 2ch" || true
 SwitchAudioSource -t output -s "BlackHole 2ch" || true
 SwitchAudioSource -a || true
+# Chrome came with the machine and was never opened: skip the question about downloaded apps.
+sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app" 2>/dev/null
+defaults write com.google.Chrome DefaultBrowserSettingEnabled -bool false
+true

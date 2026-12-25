@@ -13,6 +13,7 @@ def here(*parts):
 
 
 datas = collect_data_files("faster_whisper") + collect_data_files("openwakeword")
+datas += collect_data_files("vosk", includes=["*.dyld"])  # its library has an ending PyInstaller doesn't look for
 datas += [(here("jarvis", "wakewords"), "jarvis/wakewords"), (here("build", "licenses"), "licenses"),
           (here("models", "vosk-model-small-en-us-0.15"), "models/vosk-model-small-en-us-0.15"),
           (here("LICENSE.txt"), "."), (here("THIRD-PARTY.md"), ".")]
@@ -20,8 +21,8 @@ datas += [(here("jarvis", "wakewords"), "jarvis/wakewords"), (here("build", "lic
 a = Analysis(
     [here("Betaal.pyw")],
     pathex=[ROOT],
-    binaries=collect_dynamic_libs("ctranslate2") + collect_dynamic_libs("onnxruntime") + collect_dynamic_libs("vosk")
-    + collect_dynamic_libs("_sounddevice_data"),
+    binaries=collect_dynamic_libs("ctranslate2") + collect_dynamic_libs("onnxruntime") +
+    collect_dynamic_libs("_sounddevice_data"),
     datas=datas,
     hiddenimports=["webrtcvad", "sounddevice"],
     excludes=["tkinter", "matplotlib", "torch", "tensorflow", "av", "IPython", "pytest", "jarvis.agent_ollama", "ollama",

@@ -434,6 +434,9 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("Betaal")
     app.setQuitOnLastWindowClosed(False)
+    if MAC:
+        from .mac.window import dark_title_bars
+        dark_title_bars()
     if sys.argv[1:] == ["--voice-self-test"]:
         from .package_check import smoke
         return smoke()

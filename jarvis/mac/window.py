@@ -3,7 +3,7 @@ window is in front."""
 from __future__ import annotations
 
 import objc
-from AppKit import NSApplication, NSWorkspace
+from AppKit import NSAppearance, NSApplication, NSWorkspace
 from PySide6.QtCore import QTimer
 
 
@@ -20,6 +20,11 @@ def float_everywhere(widget) -> None:
     window.setLevel_(25)  # just above the menu bar and other floating windows
     window.setCollectionBehavior_(1 << 0 | 1 << 4 | 1 << 8)  # all desktops, stays put, over full screen apps
     window.setHidesOnDeactivate_(False)
+
+
+def dark_title_bars() -> None:
+    """Betaal's windows are always dark, so their title bars are too."""
+    NSApplication.sharedApplication().setAppearance_(NSAppearance.appearanceNamed_("NSAppearanceNameDarkAqua"))
 
 
 def come_forward() -> None:

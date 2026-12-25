@@ -233,6 +233,10 @@ def facts(folder: Path) -> Facts:
             else:
                 from . import audio
                 result.microphones = audio.input_devices()
+                if MAC and result.microphones:  # name the one it will use
+                    import sounddevice
+                    used = sounddevice.query_devices(kind="input")["name"].strip()
+                    result.microphones.sort(key=lambda name: name != used)
         except Exception:
             log.exception("PC check: couldn't read %s", step)
     return result

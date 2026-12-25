@@ -5,6 +5,7 @@ Pictures and a report go to live/. For the test machine (mac/ci-permissions.sh f
 import json
 import subprocess
 import sys
+import threading
 import time
 import traceback
 from pathlib import Path
@@ -195,14 +196,47 @@ def built_app() -> None:
     step("it quits again", lambda: not running(), 15)
 
 
-def main() -> int:
-    OUT.mkdir(exist_ok=True)
-    for part in (commands_in_process, built_app):
+def windows() -> None:
+    """Pictures of the windows that a normal start doesn't show here."""
+    code = """
+import sys
+from PySide6.QtWidgets import QApplication
+app = QApplication(sys.argv)
+from jarvis.mac import permissions, window
+window.dark_title_bars()
+permissions.microphone, permissions.control = lambda: "ask", lambda: False
+from jarvis.mac.ui_permissions import PermissionsDialog
+from jarvis.ui_help import HelpCard
+from jarvis.ui_settings import SettingsWindow
+for name, make in (("permissions", PermissionsDialog), ("help", HelpCard), ("settings", SettingsWindow)):
+    shown = make()
+    shown.show()
+    app.processEvents()
+    shown.grab().save(sys.argv[1] + "/window-" + name + ".png")
+    shown.hide()
+"""
+    done = subprocess.run([sys.executable, "-c", code, str(OUT)], cwd=ROOT, capture_output=True, text=True, timeout=90)
+    step("the other windows open", lambda: done.returncode == 0, 0, detail=lambda: done.stderr[-1500:])
+
+
+def run_all() -> None:
+    for part in (commands_in_process, windows, built_app):
         try:
             part()
         except Exception:
             results.append((part.__name__, False, traceback.format_exc()))
             print(traceback.format_exc(), flush=True)
+
+
+def main() -> int:
+    OUT.mkdir(exist_ok=True)
+    # macOS tells a program which app is in front only while its main loop runs. The app has Qt's; here it is this one.
+    from Foundation import NSDate, NSRunLoop
+    work = threading.Thread(target=run_all)
+    work.start()
+    while work.is_alive():
+        NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(0.1))
+        time.sleep(0.02)
     (OUT / "report.json").write_text(json.dumps(results, indent=1))
     failed = [name for name, ok, _ in results if not ok]
     print(f"{len(results) - len(failed)} of {len(results)} passed.", "Failed: " + ", ".join(failed) if failed else "")
