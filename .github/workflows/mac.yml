@@ -6,7 +6,7 @@ concurrency:
   group: mac-${{ github.ref }}
   cancel-in-progress: true
 permissions:
-  contents: write
+  contents: read
 jobs:
   mac:
     strategy:
@@ -38,15 +38,17 @@ jobs:
           mac/ci-permissions.sh
           .venv/bin/python -m mac.live_test
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-      - name: Keep the results in a draft, which only the owner can see
+      - name: Collect the app's log
         if: ${{ always() }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cp ~/Library/Application\ Support/Betaal/betaal.log live/ 2>/dev/null || true
-          (cd live 2>/dev/null && zip -qr ../live.zip .) || true
-          files=$(ls live.zip dist/Betaal-Small-Mac.dmg 2>/dev/null)
-          gh release create "run-${{ github.run_number }}-${{ matrix.os }}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Mac test build ${{ github.run_number }} ${{ matrix.os }}" --notes "Test build" $files
+        run: cp ~/Library/Application\ Support/Betaal/betaal.log live/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v5
+        if: ${{ always() }}
+        with:
+          name: betaal-${{ matrix.os }}
+          retention-days: 14
+          path: |
+            live
+            dist/Betaal-Small-Mac.dmg
   windows:  # the shared code must keep working there
     runs-on: windows-latest
     timeout-minutes: 30
