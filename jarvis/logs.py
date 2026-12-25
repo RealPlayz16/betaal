@@ -1,14 +1,15 @@
 """Logging to %LOCALAPPDATA%\\Betaal\\betaal.log (rotating), plus the console when there is one."""
 import copy
 import logging
-import os
 import sys
 import time
 import traceback
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-LOG_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Betaal"
+from .plat import data_dir
+
+LOG_DIR = data_dir()
 LOG_FILE = LOG_DIR / "betaal.log"
 
 
@@ -17,7 +18,7 @@ _debug_until = 0.0
 FIXED = {"wake word heard", "startup failed", "microphone unavailable", "listing models failed",
          "Ollama was not running; started it", "unclear speech, asking again instead of acting",
          "a typed request was stopped before it started", "Interrupt recognizer unavailable",
-         "Interrupt listener failed", "Voice unavailable, using Windows speech", "Speech output failed"}
+         "Interrupt listener failed", "Voice unavailable, using the system voice", "Speech output failed"}
 FIXED.add("only the name so far, still listening")
 HEARING = "speech %.1f s, level %.3f, confidence %.2f"  # numbers only, never the words
 

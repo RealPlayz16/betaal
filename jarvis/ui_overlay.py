@@ -6,6 +6,7 @@ from PySide6.QtCore import QPoint, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen, QTextOption
 from PySide6.QtWidgets import QHBoxLayout, QTextEdit, QVBoxLayout, QWidget
 
+from .plat import MAC
 from .ui_common import ACTIVE, STYLE, TEXT, Roll, button, color_for, ui_font
 from .ui_orb import Orb
 
@@ -64,6 +65,7 @@ class Overlay(QWidget):
         self.setWindowTitle("Betaal")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
         self.setStyleSheet(STYLE)
         self.state = "idle"
         self.avoid = None  # a window the pill shouldn't cover
@@ -147,6 +149,9 @@ class Overlay(QWidget):
             style = user32.GetWindowLongW(hwnd, -20)
             user32.SetWindowLongW(hwnd, -20, style | 0x08000000 | 0x80)
         super().showEvent(event)
+        if MAC and QGuiApplication.platformName() == "cocoa":
+            from .mac.window import float_everywhere
+            float_everywhere(self)
 
     def paintEvent(self, event):
         with QPainter(self) as p:

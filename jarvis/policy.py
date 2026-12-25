@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Callable, NamedTuple, Optional
 
 from . import intent
+from .plat import MAC_WORDS
 
 log = logging.getLogger("jarvis.policy")
 
@@ -86,6 +87,8 @@ ALWAYS_ASK_KEYS = {"alt+f4", "ctrl+w", "ctrl+f4", "ctrl+shift+w", "ctrl+q", "del
                    "ctrl+shift+delete", "ctrl+enter", "shift+enter", "alt+enter", "ctrl+s", "win+r", "win+l"}
 ADDRESS_BAR_KEYS = {"ctrl+t", "ctrl+l", "f6", "alt+d"}
 BROWSERS = {"chrome", "msedge", "firefox", "brave", "opera"}
+if MAC_WORDS:
+    BROWSERS |= {"safari", "arc"}
 EDITORS = {"notepad", "winword", "wordpad"}  # Enter is just a new line here
 
 

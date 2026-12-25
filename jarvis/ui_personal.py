@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import memory, reminders, routines
+from .plat import COMPUTER
 from .ui_common import MUTED, ui_font
 
 
@@ -45,7 +46,7 @@ def _sure(parent, question: str) -> bool:
 class MemorySection:
     def __init__(self, section) -> None:
         card, self.lay = section("Memory", "Betaal only remembers what you ask it to (“remember that…”), keeps it "
-                                           "on this PC, and uses it only to answer questions. Passwords, codes and "
+                                           f"on this {COMPUTER}, and uses it only to answer questions. Passwords, codes and "
                                            "card or account numbers are never kept.")
         self.card = card
         self.private = QCheckBox("Private mode: don't remember anything new or use what's remembered")
@@ -124,7 +125,7 @@ class MemorySection:
 class RemindersSection:
     def __init__(self, section) -> None:
         card, self.lay = section("Timers and reminders", "Say “set a timer for 10 minutes” or “remind me at 5 PM "
-                                                         "to call mom”. They're kept if Betaal or the PC restarts.")
+                                                         "to call mom”. They're kept if Betaal or the " + COMPUTER + " restarts.")
         self.card = card
         self.rows = QVBoxLayout()
         self.rows.setSpacing(6)

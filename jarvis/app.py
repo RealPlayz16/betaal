@@ -9,10 +9,11 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from . import config, logs
+from .plat import MAC, SYSTEM, open_path
 from .ui_common import make_icon
 
 log = logging.getLogger("jarvis.app")
-INSTANCE_KEY = "BetaalVoiceAssistant-" + os.environ.get("USERNAME", "user")
+INSTANCE_KEY = "BetaalVoiceAssistant-" + (os.environ.get("USERNAME") or os.environ.get("USER") or "user")
 
 
 def _already_running(message: bytes = b"show") -> bool:
@@ -134,7 +135,7 @@ class TrayApp:
         self.model_group.setExclusive(True)
         menu.addSeparator()
         from . import install
-        self.autostart = QAction("Start with Windows", menu, checkable=True)
+        self.autostart = QAction("Start at login" if MAC else "Start with Windows", menu, checkable=True)
         try:
             self.autostart.setChecked(install.autostart_enabled())
         except Exception:
@@ -143,7 +144,9 @@ class TrayApp:
         menu.addAction(self.autostart)
         menu.addAction("Settings…", self.show_settings)
         menu.addAction("Report a problem…", self.show_report)
-        menu.addAction("Open log folder", lambda: os.startfile(logs.LOG_DIR))
+        menu.addAction("Open log folder", lambda: open_path(logs.LOG_DIR))
+        if MAC:
+            menu.addAction("Permissions…", self.show_permissions)
         menu.addSeparator()
         menu.addAction("Quit Betaal", self.quit)
         return menu
@@ -186,6 +189,8 @@ class TrayApp:
         except Exception:
             autostart = False
         self.settings_window.open(self.models, self.current_model, self.wake_action.isChecked(), autostart)
+        if MAC:
+            self._to_front(self.settings_window)
 
     def _on_settings_saved(self, changed: dict, needs_restart: bool, autostart: bool) -> None:
         from . import install
@@ -222,6 +227,12 @@ class TrayApp:
     def restart(self) -> None:
         """Start a fresh copy (it waits for this one to exit), then quit."""
         from PySide6.QtCore import QProcess
+        if MAC:
+            from .mac.install import app_path
+            if app := app_path():  # through "open", so that the new copy keeps the app's permissions
+                QProcess.startDetached("/usr/bin/open", ["-n", str(app), "--args", "--restarted"])
+                self.quit()
+                return
         args = sys.argv[1:] if getattr(sys, "frozen", False) else [os.path.abspath(sys.argv[0])]
         args = [a for a in args if a != "--restarted"] + ["--restarted"]
         QProcess.startDetached(sys.executable, args)
@@ -233,16 +244,25 @@ class TrayApp:
             install.set_autostart(enabled)
         except Exception as error:
             log.exception("autostart toggle failed")
-            self.tray.showMessage("Betaal", f"Couldn't change Start with Windows: {error}", make_icon("error"), 4000)
+            self.tray.showMessage("Betaal", f"Couldn't change starting with {SYSTEM}: {error}", make_icon("error"), 4000)
 
     def _on_tray_activated(self, reason) -> None:
+        if MAC:
+            return  # a click opens the menu there, as for every menu bar icon
         if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
             self.show_activity()
 
     def show_activity(self) -> None:
         self.activity.showNormal()
-        self.activity.raise_()
-        self.activity.activateWindow()
+        self._to_front(self.activity)
+
+    @staticmethod
+    def _to_front(window) -> None:
+        window.raise_()
+        window.activateWindow()
+        if MAC:
+            from .mac.window import come_forward
+            come_forward()
 
     def _on_second_instance(self) -> None:
         conn = self.server.nextPendingConnection()
@@ -277,6 +297,12 @@ class TrayApp:
     # ----- hotkeys -----
     def _register_hotkeys(self) -> None:
         try:
+            if MAC:
+                from .mac import hotkeys
+                hotkeys.add(config.TALK_HOTKEY, self.engine.talk)
+                hotkeys.add(config.PANIC_HOTKEY, self.engine.stop_task)
+                self._hotkeys_ok = True
+                return
             import keyboard
             keyboard.add_hotkey(config.TALK_HOTKEY, self.engine.talk)
             keyboard.add_hotkey(config.PANIC_HOTKEY, self.engine.stop_task)
@@ -290,7 +316,12 @@ class TrayApp:
 
     def _submit_from_window(self, text: str) -> None:
         # Step out of the way so Betaal acts on the app you were using, not on this window.
-        self.activity.showMinimized()
+        if MAC:
+            from .mac.window import step_back
+            self.activity.hide()
+            step_back()
+        else:
+            self.activity.showMinimized()
         sent_at = self.engine.generation  # so Stop during this short delay cancels the command
         QTimer.singleShot(350, lambda: self.engine.submit_text(text, sent_at))
 
@@ -314,16 +345,20 @@ class TrayApp:
         if getattr(self, "help_card", None) is None:
             self.help_card = HelpCard()
         self.help_card.show()
-        self.help_card.raise_()
-        self.help_card.activateWindow()
+        self._to_front(self.help_card)
 
     def show_report(self) -> None:
         from . import diagnostics
         from .ui_report import ReportDialog
         self.report = ReportDialog(diagnostics.report(self.engine))
         self.report.show()
-        self.report.raise_()
-        self.report.activateWindow()
+        self._to_front(self.report)
+
+    def show_permissions(self) -> None:
+        from .mac.ui_permissions import PermissionsDialog
+        self.permissions = PermissionsDialog()
+        self.permissions.show()
+        self._to_front(self.permissions)
 
     def show_guide(self) -> None:
         from . import audio
@@ -334,8 +369,7 @@ class TrayApp:
         self.settings_window.close()
         self.guide = WelcomeGuide(self.engine, audio.input_devices())
         self.guide.show()
-        self.guide.raise_()
-        self.guide.activateWindow()
+        self._to_front(self.guide)
 
     def _on_failure(self, message: str, details: str) -> None:
         card = self.activity.latest_card()
@@ -350,8 +384,12 @@ class TrayApp:
         self.overlay.hide()
         self.tray.hide()
         try:
-            import keyboard
-            keyboard.unhook_all()
+            if MAC:
+                from .mac import hotkeys
+                hotkeys.remove_all()
+            else:
+                import keyboard
+                keyboard.unhook_all()
         except Exception:
             pass
         self.engine.shutdown(wait=4.0)
@@ -365,6 +403,20 @@ def _quiet_std_streams() -> None:
         sink = open(os.devnull, "w", encoding="utf-8")
         sys.stdout = sys.stdout or sink
         sys.stderr = sys.stderr or sink
+
+
+def _ready_on_this_mac() -> bool:
+    """Before anything else on a Mac: the app is in its place, and its permissions were asked for."""
+    from .mac import install, ui_permissions
+    if install.moved_aside():
+        from PySide6.QtWidgets import QMessageBox
+        from .mac.window import come_forward
+        come_forward()
+        QMessageBox.information(None, "Move Betaal first", "Drag Betaal into your Applications folder, then open it "
+                                "from there. Otherwise macOS forgets the permissions you give it.")
+        return False
+    ui_permissions.ask_if_needed()
+    return True
 
 
 def main() -> int:
@@ -414,6 +466,8 @@ def main() -> int:
     if update:  # first start of this edition: its own speech and voice defaults apply, everything else is kept
         saved_settings.save(update)
         log.info("edition is now %s", config.EDITION)
+    if MAC and not _ready_on_this_mac():
+        return 0
     from .ui_pc_check import ask_if_needed
     if not ask_if_needed():  # first start only: the PC check before the AI download
         log.info("stopped at the PC check")

@@ -1,10 +1,12 @@
-"""Hidden Windows message recipient for session and power transitions."""
+"""Hidden Windows message recipient for session and power transitions. On a Mac: mac/session.py."""
 import ctypes
 import logging
 from ctypes import wintypes
 
 from PySide6.QtCore import Signal, Qt
 from PySide6.QtWidgets import QWidget
+
+from .plat import MAC
 
 
 def transition(message, code):
@@ -53,3 +55,7 @@ class SessionMonitor(QWidget):
         if event:
             self.engine.session_event(*event)
         return super().nativeEvent(kind, message)
+
+
+if MAC:
+    from .mac.session import SessionMonitor  # noqa: F401,F811

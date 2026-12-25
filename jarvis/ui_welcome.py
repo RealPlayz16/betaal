@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import config, settings
+from .plat import MAC_WORDS, SYSTEM, TRAY
 from .ui_common import ACCENT, BG, BORDER, MUTED, STYLE, SURFACE_2, TEXT, label, make_icon
 
 EXTRA = f"""
@@ -16,7 +17,7 @@ QComboBox QAbstractItemView {{ background: {SURFACE_2}; color: {TEXT}; selection
 QProgressBar {{ background: {SURFACE_2}; border: 1px solid {BORDER}; border-radius: 7px; height: 14px; }}
 QProgressBar::chunk {{ background: {ACCENT}; border-radius: 6px; }}
 """
-DEFAULT_MIC = "Windows default microphone"
+DEFAULT_MIC = f"{SYSTEM} default microphone"
 TRIES = 3
 
 
@@ -88,7 +89,7 @@ class WelcomeGuide(QDialog):
         # 4. done
         page, lay = self._page("You're all set",
                                f"Say \u201c{phrase}\u201d, then what you want. A few to start with:")
-        for example in ("open Notepad", "set the volume to 30", "open Spotify and play some music",
+        for example in ("open Safari" if MAC_WORDS else "open Notepad", "set the volume to 30", "open Spotify and play some music",
                         "remind me in 10 minutes to stretch"):
             lay.addWidget(label(f"\u2022  {example}", 10.5))
         lay.addWidget(label(f"Say \u201c{phrase}, what can I say?\u201d any time for more. You can open this guide "
@@ -136,7 +137,8 @@ class WelcomeGuide(QDialog):
         if index == 0:
             listening = getattr(self.engine, "wake_enabled", True) and getattr(self.engine, "mic", True)
             self.mic_note.setText("" if listening else
-                                  "Betaal isn't listening right now. Turn on \u201cListen\u201d in the tray menu first.")
+                                  "Betaal isn't listening right now. Turn on \u201cListen\u201d in "
+                                  f"the {TRAY} menu first.")
         if index == 1:
             self.stuck.start()
 

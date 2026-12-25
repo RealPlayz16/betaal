@@ -38,7 +38,8 @@ class HelpCard(QDialog):
             detail.setMinimumHeight(detail.heightForWidth(210))
             grid.addWidget(detail, row, 1, Qt.AlignmentFlag.AlignTop)
         root.addWidget(box)
-        root.addWidget(label("You can also ask questions, like \u201cwhat's the capital of Australia?\u201d. Betaal asks "
+        root.addWidget(label(("You can also ask questions, like \u201cwhat's the capital of Australia?\u201d. "
+                              if config.AI else "") + "Betaal asks "
                              "before closing anything, and \u201cstop\u201d always stops it.", 9.5, MUTED, wrap=True))
         close = QPushButton("Got it")
         close.setObjectName("primary")

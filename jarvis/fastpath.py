@@ -11,6 +11,7 @@ from typing import Callable, Optional
 from urllib.parse import quote_plus, unquote_plus
 
 from . import intent, names, policy, tools
+from .plat import MAC_WORDS
 
 log = logging.getLogger(__name__)
 
@@ -59,9 +60,9 @@ def _volume(t: str):
         return [("set_volume", {"change": step if m.group(1) in ("increase", "raise") else -step})]
     if re.fullmatch(r"(?:make it |a bit |a little )?(louder|quieter|softer)(?: please)?", t):
         return [("set_volume", {"change": 10 if "louder" in t else -10})]
-    if re.fullmatch(r"(?:mute|silence)(?: the| my)?(?: sound| volume| audio| speakers| computer| pc)?", t):
+    if re.fullmatch(r"(?:mute|silence)(?: the| my)?(?: sound| volume| audio| speakers| computer| pc| mac)?", t):
         return [("set_volume", {"mute": True})]
-    if re.fullmatch(r"unmute(?: the| my)?(?: sound| volume| audio| speakers| computer| pc)?|turn (?:the )?sound (?:back )?on", t):
+    if re.fullmatch(r"unmute(?: the| my)?(?: sound| volume| audio| speakers| computer| pc| mac)?|turn (?:the )?sound (?:back )?on", t):
         return [("set_volume", {"mute": False})]
     return None
 
@@ -83,7 +84,7 @@ def _media(t: str):
 
 
 def _system(t: str):
-    if re.fullmatch(r"lock(?: the| my)?(?: computer| pc| screen| laptop| windows| workstation)?", t):
+    if re.fullmatch(r"lock(?: the| my)?(?: computer| pc| mac| screen| laptop| windows| workstation)?", t):
         return [("lock_screen", {})]
     m = re.fullmatch(r"(minimi[sz]e|maximi[sz]e|restore)(?: the| this| that| my)?(?: current)?(?: window| app)?", t)
     if m:
@@ -185,15 +186,15 @@ def _search(text: str):
         query = m["q"]
         if m[0].startswith("google ") and query in ("chrome", "maps", "drive", "docs", "sheets", "slides", "photos", "play", "earth"):
             return None  # the name of an app
-        if m := re.fullmatch(r"(.+?) (?:on|in|with|using) (?:google )?(chrome|edge|microsoft edge|firefox|brave)", query):
+        if m := re.fullmatch(r"(.+?) (?:on|in|with|using) (?:google )?(chrome|edge|microsoft edge|firefox|brave" + ("|safari|arc" if MAC_WORDS else "") + ")", query):
             if tools.APP_ALIASES.get(m[2], m[2]) != tools.default_browser():
                 return None  # the link would open in the other browser
             query = m[1]
         place = re.search(r"\b(?:on|in|with|using) (?:the |my )?([\w ]+)$", query)
         if place and (tools.resolve_app(place[1]) or place[1] in tools.WEBSITES or
-                      re.search(r"\b(?:files?|folders?|computer|pc|laptop|page|tab|window|settings|documents?|downloads|browser|bar)\b", place[1])):
+                      re.search(r"\b(?:files?|folders?|computer|pc|mac|macbook|laptop|page|tab|window|settings|documents?|downloads|browser|bar)\b", place[1])):
             return None  # not a web search, or a place this can't search
-        if re.match(r"(?:my|this|the) (?:files?|folders?|computer|pc|laptop|page|tab|window|settings|documents?|downloads)\b", query):
+        if re.match(r"(?:my|this|the) (?:files?|folders?|computer|pc|mac|macbook|laptop|page|tab|window|settings|documents?|downloads)\b", query):
             return None
     query = query.strip(" ,'")
     if not query or len(query) > 120 or _NOT_A_QUERY.fullmatch(query) or query in WEBSITE_URLS or _THEN_MORE.search(query):
@@ -207,6 +208,8 @@ MATCHERS = (_volume, _media, _system, _apps)
 # ---------- Stage 3: browsers, music apps, arranging windows, numbers ----------
 BROWSER_WORDS = {"google chrome": "chrome", "chrome": "chrome", "microsoft edge": "msedge", "edge": "msedge",
                  "firefox": "firefox", "brave": "brave"}
+if MAC_WORDS:
+    BROWSER_WORDS.update({"safari": "safari", "arc": "arc"})
 _B = "(?:" + "|".join(sorted(BROWSER_WORDS, key=len, reverse=True)) + ")"
 _REOPEN = re.compile(rf"(?:re ?open|bring back|restore|open again|get back)(?: the| my| that)?(?: last| previous)?"
                      rf"(?: closed)? tab(?: (?:that |which )?i (?:just )?closed)?(?: again)?(?: (?:in|on) (?P<b>{_B}))?"
@@ -391,6 +394,8 @@ def _reply(name: str, args: dict, outcome: policy.Outcome) -> str:
         if name == "focus_window" and "no open window" in outcome.message:
             return f"{args['title_contains']} isn't open right now. Say open {args['title_contains']} to start it."
         if name == "close_app_windows" and "no open windows" in outcome.message:
+            if tools._running_without_window(args["app"]):
+                return f"{args['app']} has no window on this desktop. Say switch to {args['app']} first."
             return f"{args['app']} isn't open."
         from .plain import say
         return say(outcome.message)

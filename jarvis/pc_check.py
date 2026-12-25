@@ -11,6 +11,8 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .plat import COMPUTER, MAC, MAC_WORDS
+
 log = logging.getLogger("jarvis.pc_check")
 
 AI_GB = 3.4          # the AI model
@@ -51,6 +53,8 @@ class Verdict:
 def recommend(facts: Facts) -> str:
     """Medium with a graphics card that runs the AI well (6 GB or more), else Small."""
     gpu, vram = facts.gpus[0] if facts.gpus else ("", 0.0)
+    if MAC_WORDS:
+        return "small"  # the only size for a Mac so far
     nvidia = "nvidia" in gpu.lower()
     amd_or_arc = any(w in gpu.lower() for w in ("radeon rx", "arc a", "arc b"))
     if (nvidia or amd_or_arc) and vram >= GOOD_VRAM_GB:
@@ -85,7 +89,8 @@ def _judge_small(facts: Facts, edition: str) -> Verdict:
     """Betaal Small needs no AI: only room for the speech model and, ideally, a microphone."""
     download = need_gb(facts, "small")
     room = facts.free_gb is None or facts.free_gb >= download + SPARE_GB
-    items = [Item("ok", "Graphics card: not needed", "Betaal Small runs on the processor.")]
+    items = [Item("ok", f"Processor: {facts.gpus[0][0]}", "Speech recognition runs on it.")] if MAC_WORDS and facts.gpus else \
+        [Item("ok", "Graphics card: not needed", "Betaal Small runs on the processor.")]
     if facts.free_gb is not None:
         items.append(Item("ok" if room else "stop", f"Free disk space: {facts.free_gb:.0f} GB",
                           f"Enough for the {download:.1f} GB download." if room else
@@ -95,9 +100,9 @@ def _judge_small(facts: Facts, edition: str) -> Verdict:
                  Item("warn", "Microphone: none found",
                       "Plug one in to talk to Betaal. You can still type commands without one."))
     if not room:
-        return Verdict("stop", "Not enough disk space", "Betaal can't download its speech model on this PC yet.",
+        return Verdict("stop", "Not enough disk space", f"Betaal can't download its speech model on this {COMPUTER} yet.",
                        items, False, download)
-    return Verdict("good", "This PC will run Betaal Small well",
+    return Verdict("good", f"This {COMPUTER} will run Betaal Small well",
                    f"Betaal downloads its speech recognition once ({download:.1f} GB). After that it works offline.",
                    items, True, download)
 
@@ -166,6 +171,8 @@ def _judge(facts: Facts, edition: str) -> Verdict:
 # ---------- reading the PC ----------
 def graphics_cards() -> list:
     """Every display adapter with its own memory, from the registry (64-bit sizes, unlike WMI's 4 GB cap)."""
+    if MAC:
+        return [(_sysctl("machdep.cpu.brand_string"), 0.0)]  # the graphics are part of the processor
     import winreg
     found = {}
     key = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
@@ -190,7 +197,14 @@ def graphics_cards() -> list:
     return sorted(found.items(), key=lambda kv: (-("nvidia" in kv[0].lower()), -kv[1]))
 
 
+def _sysctl(name: str) -> str:
+    import subprocess
+    return subprocess.run(["/usr/sbin/sysctl", "-n", name], capture_output=True, text=True, timeout=5).stdout.strip()
+
+
 def memory_gb() -> float:
+    if MAC:
+        return round(int(_sysctl("hw.memsize")) / 2 ** 30)
     class Status(ctypes.Structure):
         _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
                     ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),

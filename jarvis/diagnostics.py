@@ -8,6 +8,8 @@ import platform
 import re
 from pathlib import Path
 
+from .plat import MAC, SYSTEM
+
 ISSUES = "https://github.com/RealPlayz16/betaal/issues/new"
 _LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d),\d+ (INFO|WARNING|ERROR|CRITICAL) ([\w.]+): (.*)$")
 _HIDDEN = re.compile(r"^\w+ \(details hidden\)(?: \[\w+ at [\w.]+:\d+(?: > [\w.]+:\d+)*\])?$")
@@ -38,7 +40,7 @@ def _safe_lines(text: str, fixed: set) -> tuple[list, list, int]:
 
 def scrub(text: str) -> str:
     """A last guard: no user name and no folder paths, whatever got this far."""
-    user = os.environ.get("USERNAME", "")
+    user = os.environ.get("USERNAME") or os.environ.get("USER", "")
     text = re.sub(r"[A-Za-z]:\\[^\s\]\[>]*", "<path>", text)
     text = re.sub(r"(?:/[\w.-]+){2,}", "<path>", text)
     if len(user) >= 2:
@@ -46,10 +48,16 @@ def scrub(text: str) -> str:
     return text
 
 
+def _system() -> str:
+    if MAC:
+        return f"macOS {platform.mac_ver()[0]} on {platform.machine()}"
+    return f"{SYSTEM} {platform.release()} (build {platform.version()})"
+
+
 def report(engine=None, log_file: Path | None = None) -> str:
     from . import __version__, config, logs, pc_check
     lines = ["Betaal problem report", "",
-             f"{config.EDITION_TITLE} {__version__}, Windows {platform.release()} (build {platform.version()})"]
+             f"{config.EDITION_TITLE} {__version__}, {_system()}"]
     try:
         gpus = pc_check.graphics_cards()
         lines.append("Graphics: " + (", ".join(f"{n} {gb:.0f} GB" for n, gb in gpus) or "none found"))
@@ -67,6 +75,10 @@ def report(engine=None, log_file: Path | None = None) -> str:
         text = (log_file or logs.LOG_DIR / "betaal.log").read_text(encoding="utf-8", errors="replace")
     except OSError:
         text = ""
+    if MAC:
+        from .mac import permissions
+        lines.append(f"Permissions: microphone {permissions.microphone()}, accessibility "
+                     f"{'yes' if permissions.control() else 'no'}, screen {'yes' if permissions.can_see_screen() else 'no'}")
     problems, hearing, dropped = _safe_lines(text[-400_000:], set(getattr(logs, "FIXED", ())))
     lines += ["", "Recent problems (where they happened, never what was said):"]
     lines += problems[-15:] or ["none"]

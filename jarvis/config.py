@@ -31,7 +31,7 @@ def _flag(name: str, default: bool = False) -> bool:
 EXTRAS = _flag("JARVIS_EXTRAS", False)  # off by default; Settings, Advanced turns them on
 
 
-# Hotkeys (syntax of the `keyboard` package)
+# Hotkeys (syntax of the `keyboard` package; on a Mac alt is Option)
 TALK_HOTKEY = _env("JARVIS_TALK_HOTKEY", "ctrl+alt+j")
 PANIC_HOTKEY = _env("JARVIS_PANIC_HOTKEY", "ctrl+alt+backspace")
 

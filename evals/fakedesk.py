@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from typing import Callable, Optional
 
 from jarvis import policy, tools
+from jarvis.plat import MAC, MAC_WORDS
 
 APPS = {  # Start menu name -> program
     "Google Chrome": "chrome", "Microsoft Edge": "msedge", "Notepad": "notepad", "Spotify": "spotify",
@@ -19,6 +20,10 @@ APPS = {  # Start menu name -> program
     "Discord": "discord", "WhatsApp": "whatsapp", "Word": "winword", "Excel": "excel", "Paint": "mspaint",
     "Terminal": "windowsterminal", "Steam": "steam", "Computer Management": "mmc",
 }
+if MAC_WORDS:  # Applications folder name -> short name
+    APPS = {"Safari": "safari", "Google Chrome": "chrome", "TextEdit": "textedit", "Notes": "notes", "Spotify": "spotify",
+            "Finder": "finder", "Visual Studio Code": "code", "Calculator": "calculator", "Music": "music",
+            "System Settings": "systemsettings", "Discord": "discord", "WhatsApp": "whatsapp", "Mail": "mail"}
 ONE_WINDOW = ("spotify", "systemsettings", "discord", "whatsapp", "steam")  # launching again shows the same window
 DRAFT = "eggs\nbread"
 
@@ -274,6 +279,16 @@ def default_desk() -> Desk:
     return d
 
 
+def mac_desk() -> Desk:
+    d = Desk()
+    d.add("safari", tabs=["Start Page"])
+    d.add("chrome", front=False, tabs=["Inbox (3) - Gmail"])
+    d.add("textedit", "shopping list.txt", front=False, text=DRAFT)
+    d.add("spotify", "Spotify Premium", front=False)
+    d.add("finder", "Downloads", front=False)
+    return d
+
+
 _saved: list[tuple] = []
 
 
@@ -329,9 +344,14 @@ def install(desk: Desk) -> Desk:
         "_screen_rect": lambda: (0, 0, 1920, 1080),
         "_focused_control": desk.focused_control,
         "_open_in_browser": desk.open_in_browser,
+        "_not_allowed": lambda: "",
+        "_running_without_window": lambda app: False,
+        "_quit_if_empty": lambda exe: desk.system.append(("quit_if_empty", exe)),
         "ImageGrab": SimpleNamespace(grab=lambda **kw: Image.new("RGB", (640, 360), (32, 33, 36))),
     }.items():
         _patch(tools, name, fn)
+    if MAC and not MAC_WORDS:  # the shared tests press Windows keys, some of which a Mac doesn't have
+        _patch(tools, "_knows_keys", lambda keys: all(k.isalnum() or k in ("", "-") for k in keys.split("+")))
     fakes = {"set_volume": desk.set_volume, "media_control": desk.media_control, "window_state": desk.window_state,
              "snap_window": desk.snap_window,
              "scroll": desk.note("scroll", "Scrolled."), "lock_screen": desk.note("lock", "Locked the screen."),

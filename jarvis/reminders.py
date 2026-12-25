@@ -13,6 +13,7 @@ import threading
 import time
 from pathlib import Path
 
+from .plat import COMPUTER
 from . import settings
 
 LATE_AFTER_S = 120          # later than this, Betaal says it missed it (PC off or asleep)
@@ -137,8 +138,8 @@ def announcement(item: dict, now: float | None = None) -> str:
     if item.get("missed"):
         when = clock(item["due"], now)
         if item["kind"] == "timer":
-            return f"While your PC was off or asleep, {name(item)} ran out at {when}."
-        return f"While your PC was off or asleep, I missed a reminder for {when}: {item['text']}."
+            return f"While your {COMPUTER} was off or asleep, {name(item)} ran out at {when}."
+        return f"While your {COMPUTER} was off or asleep, I missed a reminder for {when}: {item['text']}."
     if item["kind"] == "timer":
         return f"Your {item['length']} timer is done." if item.get("length") else "Your timer is done."
     return f"Reminder: {item['text']}."

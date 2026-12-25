@@ -6,6 +6,7 @@ from PySide6.QtCore import QPoint, QRect, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
+from .plat import MAC
 from .ui_common import ui_font
 
 SHOW_FOR_MS = 45_000  # the numbers are only valid while the window is unchanged, at most this long
@@ -18,10 +19,17 @@ class _Layer(QWidget):
                          | Qt.WindowType.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
         self.setScreen(screen)
         self.setGeometry(screen.geometry())
         self.badges: list[tuple[int, QPoint]] = []
         self.cells: list[tuple[int, QRect]] = []
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if MAC and QGuiApplication.platformName() == "cocoa":
+            from .mac.window import float_everywhere
+            float_everywhere(self)
 
     def paintEvent(self, event):
         with QPainter(self) as p:
@@ -46,9 +54,14 @@ class _Layer(QWidget):
                 p.drawText(box, Qt.AlignmentFlag.AlignCenter, text)
 
 
+def _ratio(screen) -> float:
+    """Physical pixels per point. A Mac gives every position in points already."""
+    return 1.0 if MAC else screen.devicePixelRatio()
+
+
 def to_logical(screen, x: int, y: int) -> QPoint:
     """UI Automation gives physical pixels. Qt keeps each screen's top-left and scales the rest by its DPI."""
-    origin, ratio = screen.geometry().topLeft(), screen.devicePixelRatio()
+    origin, ratio = screen.geometry().topLeft(), _ratio(screen)
     return QPoint(origin.x() + round((x - origin.x()) / ratio), origin.y() + round((y - origin.y()) / ratio))
 
 
@@ -66,7 +79,7 @@ class Numbers:
         for screen in QGuiApplication.screens():
             layer = _Layer(screen)
             native = screen.geometry()
-            ratio = screen.devicePixelRatio()
+            ratio = _ratio(screen)
             physical = QRect(native.x(), native.y(), round(native.width() * ratio), round(native.height() * ratio))
             for number, left, top, right, bottom in cells:
                 if physical.contains((left + right) // 2, (top + bottom) // 2):
@@ -88,7 +101,7 @@ class Numbers:
         for screen in QGuiApplication.screens():
             layer = _Layer(screen)
             native = screen.geometry()
-            ratio = screen.devicePixelRatio()
+            ratio = _ratio(screen)
             physical = QRect(native.x(), native.y(), round(native.width() * ratio), round(native.height() * ratio))
             for number, left, top, *_ in marks:
                 if physical.contains(left, top):

@@ -5,6 +5,7 @@ from types import SimpleNamespace as NS
 from unittest import mock
 
 from jarvis import fastpath, router, system, tools
+from jarvis.plat import MAC
 from tests.test_safety import NO, YES, Case
 
 
@@ -142,6 +143,7 @@ class Arranging(unittest.TestCase):
         left, top, right, bottom = system.snap_area("other monitor", self.work, (100, 100, 900, 700), [self.work, second])
         self.assertTrue(second[0] <= left and right <= second[2] and second[1] <= top and bottom <= second[3])
 
+    @unittest.skipIf(MAC, "Windows' own media controls; the Mac's are in test_mac.py")
     def test_only_one_app_s_player_is_used(self):
         with mock.patch.object(system.subprocess, "run", return_value=NS(stdout="done\n")) as run:
             self.assertEqual(system.media_control("play", app="Spotify"), "Playing.")
@@ -207,6 +209,7 @@ class Grid(Case):
         self.assertIn("can't get any smaller", str(self.say("5")))
 
 
+@unittest.skipIf(MAC, "Windows' own media controls; the Mac's are in test_mac.py")
 class JustOpenedPlayerTest(unittest.TestCase):
     """Ishaan's test, 23 Dec: "Open Spotify and play some music" opened Spotify but nothing played. A cold Spotify
     start can take longer than the 8 s Betaal waited for its player to show up in Windows' media controls."""

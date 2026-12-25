@@ -3,6 +3,7 @@ tests/test_prototype.py checks that each one is still an instant command."""
 import re
 
 from . import config
+from .plat import MAC_WORDS
 
 # (what to say, what it does). Each one is handled instantly, without the AI.
 COMMANDS = [
@@ -17,6 +18,9 @@ COMMANDS = [
     ("Remind me in 10 minutes to stretch", "Also: set a timer for 5 minutes"),
     ("Show numbers", "Then say click and a number to click by voice"),
 ]
+if MAC_WORDS:
+    COMMANDS[0] = ("Open Notes", "Opens any app by name")
+    COMMANDS[2] = ("Open a new Safari tab and search for cat videos", "Searches the web")
 SPOKEN = ("You can open and switch apps, search the web, change the volume, play music, move windows, take "
           "screenshots, set timers and reminders, and click by voice. I've put a list on the screen.")
 # While extra features are off, "Show numbers" makes way for another instant command.

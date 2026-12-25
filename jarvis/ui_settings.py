@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import __author__, __version__, config, logs, names, settings
+from .plat import COMPUTER, MAC, SYSTEM
 from .tts import MODES, NAMES
 from .ui_common import ACCENT, BG, BORDER, MUTED, STYLE, SURFACE_2, TEXT, make_icon, ui_font
 
@@ -112,7 +113,7 @@ class SettingsWindow(QWidget):
         root.addWidget(scroll, 1)
 
         # --- wake word ---
-        card, lay = _section("Voice trigger", f"Betaal listens for “{config.WAKE_PHRASE}” on this PC only. "
+        card, lay = _section("Voice trigger", f"Betaal listens for “{config.WAKE_PHRASE}” on this {COMPUTER} only. "
                                               "Audio is checked in memory and never saved or sent anywhere.")
         self.wake = QCheckBox(f"Listen for “{config.WAKE_PHRASE}”")
         self.wake.setFont(ui_font(10))
@@ -139,7 +140,7 @@ class SettingsWindow(QWidget):
         col.addWidget(card)
 
         # --- brain (an extra feature) ---
-        card, lay = _section("AI model", "Runs on this PC. Nothing is sent anywhere.")
+        card, lay = _section("AI model", f"Runs on this {COMPUTER}. Nothing is sent anywhere.")
         self.model = QComboBox()
         lay.addLayout(_row("Model", self.model))
         self.model_card = card
@@ -176,7 +177,7 @@ class SettingsWindow(QWidget):
 
         # --- startup ---
         card, lay = _section("Startup")
-        self.autostart = QCheckBox("Start Betaal when I sign in to Windows")
+        self.autostart = QCheckBox("Start Betaal when I log in" if MAC else "Start Betaal when I sign in to Windows")
         self.autostart.setFont(ui_font(10))
         lay.addWidget(self.autostart)
         guide = QPushButton("Open the first-start guide")
@@ -266,7 +267,7 @@ class SettingsWindow(QWidget):
         self.speech.setCurrentIndex(i)
         from .audio import input_devices
         self.mic.clear()
-        self.mic.addItem("Windows default", "")
+        self.mic.addItem(f"{SYSTEM} default", "")
         for name in input_devices():
             self.mic.addItem(name, name)
         i = self.mic.findData(config.MIC_DEVICE)

@@ -1,4 +1,4 @@
-"""Desktop shortcut and the optional Start-with-Windows shortcut.
+"""Desktop shortcut and the optional Start-with-Windows shortcut. On a Mac: start at login, in mac/install.py.
 
     .venv\\Scripts\\python -m jarvis.install            create the desktop shortcut
     .venv\\Scripts\\python -m jarvis.install --remove   remove the desktop shortcut and autostart
@@ -6,6 +6,8 @@
 import os
 import sys
 from pathlib import Path
+
+from .plat import MAC
 
 FROZEN = getattr(sys, "frozen", False)
 if FROZEN:  # the packaged app: Betaal.exe in its install folder
@@ -91,6 +93,10 @@ def set_autostart(enabled: bool) -> None:
         _make_shortcut(path)
     elif path.exists():
         path.unlink()
+
+
+if MAC:
+    from .mac.install import autostart_enabled, set_autostart  # noqa: F401,F811
 
 
 if __name__ == "__main__":

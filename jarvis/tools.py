@@ -18,12 +18,14 @@ import time
 import webbrowser
 
 from . import config, system
+from .plat import MAC, MAC_WORDS
 from .policy import ADDRESS_BAR_KEYS, BROWSERS, EDITORS, GLOBAL_KEYS, Fail, Request, Win, normal_keys
 
-import keyboard
 from PIL import ImageGrab
-from pywinauto import Desktop, mouse
-from pywinauto.controls.hwndwrapper import HwndWrapper
+if not MAC:  # on a Mac, jarvis/mac/desktop.py takes the place of these (see the end of this file)
+    import keyboard
+    from pywinauto import Desktop, mouse
+    from pywinauto.controls.hwndwrapper import HwndWrapper
 
 log = logging.getLogger("jarvis.tools")
 
@@ -33,7 +35,7 @@ try:
 except Exception:
     pass
 
-_user32 = ctypes.windll.user32
+_user32 = None if MAC else ctypes.windll.user32
 
 # What the user asked for right now, and the window Betaal may act on. Replaced whole for every request.
 request = Request()
@@ -102,6 +104,28 @@ def _sleep(seconds: float) -> None:
     time.sleep(seconds)
 
 
+def _not_allowed() -> str:
+    """Why Betaal can't act on other apps at all: a missing permission on a Mac. Empty when it can."""
+    return ""
+
+
+def _running_without_window(app: str) -> bool:
+    """On a Mac an app can run with no window, or have its windows on another desktop."""
+    return False
+
+
+def _knows_keys(keys: str) -> bool:
+    try:
+        keyboard.parse_hotkey(keys)
+        return True
+    except ValueError:
+        return False
+
+
+def _quit_if_empty(exe: str) -> None:
+    """Windows programs end with their last window. Mac apps don't."""
+
+
 def _control_at(x: int, y: int) -> tuple[str, str] | None:
     try:
         info = _uia().from_point(x, y).element_info
@@ -138,6 +162,8 @@ def begin_request(text: str = "", stopped=lambda: False) -> Request:
 
 def verified_target() -> tuple[Win | None, str | None]:
     """The window in front, if it's still the one Betaal means to act on. Otherwise (None, why not)."""
+    if problem := _not_allowed():
+        return None, Fail(problem)
     now = snapshot()
     if now is None or request.target is None:
         return None, Fail("Error: not done. No window is confirmed as the target. Use focus_window or open_app first.")
@@ -162,7 +188,7 @@ def _untrusted_note() -> str:
     return "" if request.target else " A different program is now in front; use focus_window before acting in it."
 
 
-def _uia() -> Desktop:
+def _uia() -> "Desktop":
     return Desktop(backend="uia")
 
 
@@ -265,6 +291,9 @@ def _belongs_to(win: Win, name: str, app_id: str = "") -> bool:
         or title == want or title.endswith(" - " + want)
 
 
+_SAME_WINDOW_AFTER_S = 0.6 if MAC_WORDS else 3.0  # opening an open app on a Mac always just brings it forward
+
+
 def _wait_for_window(name: str, before: set[int], app_id: str = "", timeout: float = 8.0) -> Win | None:
     """The named app's new window, or its existing one if the app just came forward. Other pop-ups are ignored."""
     started = time.monotonic()
@@ -274,7 +303,7 @@ def _wait_for_window(name: str, before: set[int], app_id: str = "", timeout: flo
         if new:
             return new[0]
         front = _fg_hwnd()
-        if time.monotonic() - started > 3.0 and any(w.hwnd == front for w in mine):
+        if time.monotonic() - started > _SAME_WINDOW_AFTER_S and any(w.hwnd == front for w in mine):
             return next(w for w in mine if w.hwnd == front)
         _sleep(0.25)
     return None
@@ -438,6 +467,15 @@ APP_ALIASES = {
 }
 
 
+if MAC_WORDS:
+    from .mac import apps as _mac_apps
+    APP_NAMES.clear()
+    APP_NAMES.update(_mac_apps.NAMES)
+    APP_ALIASES.clear()
+    APP_ALIASES.update(_mac_apps.ALIASES)
+    NOT_APPS |= {"mac", "my mac", "macbook"}
+
+
 def _window_exe(hwnd: int) -> str:
     """The program behind a window, e.g. 'chrome' (lower case, no .exe)."""
     handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, _window_pid(hwnd))  # PROCESS_QUERY_LIMITED_INFORMATION
@@ -502,6 +540,8 @@ def focus_window(title_contains: str) -> str:
     by_app = _app_windows(title_contains)
     needle = title_contains.lower()
     found = [h for h, _, _ in by_app] or [h for h, t in _top_windows() if needle in t.lower()]
+    if not found and _running_without_window(title_contains):
+        return open_app(title_contains)
     if not found:
         return Fail(f"Error: no open window belongs to '{title_contains}' or has it in its title. "
                     "Call list_windows to see what's open, or open_app to start it.")
@@ -518,6 +558,8 @@ def _close_approved() -> str:
     """Closes exactly the windows the user said yes to, re-checking each one."""
     if not request.approved:
         return Fail("Error: not done. Closing needs the user's yes.")
+    if problem := _not_allowed():
+        return Fail(problem)
     asked = []
     for win in request.approved:
         if request.stopped():
@@ -545,7 +587,11 @@ def _close_approved() -> str:
 
 
 def close_app_windows(app: str) -> str:
-    return _close_approved()
+    exe = request.approved[0].exe if request.approved else ""
+    result = _close_approved()
+    if not isinstance(result, Fail) and request.selected_window is None:
+        _quit_if_empty(exe)
+    return result
 
 
 def close_window() -> str:
@@ -873,9 +919,7 @@ def _settle_foreground(before: tuple[int, str], timeout: float = 2.0) -> tuple[i
 
 def press_keys(keys: str) -> str:
     normal = normal_keys(keys)
-    try:
-        keyboard.parse_hotkey(normal)
-    except ValueError:
+    if not _knows_keys(normal):
         return Fail(f"Error: '{keys}' isn't a key Windows knows.")
     is_global = normal in GLOBAL_KEYS
     if not is_global:
@@ -919,6 +963,34 @@ def wait(seconds: float) -> str:
             return Fail("Stopped by the user.")
         time.sleep(0.05)
     return f"Waited {seconds} s."
+
+
+if MAC:  # everything above that touches the real desktop, done the Mac way
+    from .mac import desktop as _mac
+
+    def _get_start_apps() -> list[tuple[str, str]]:
+        """(name, path) of every installed app, cached after the first call."""
+        global _start_apps
+        if _start_apps is None:
+            _start_apps = _mac.installed_apps()
+            for app_name, _ in _start_apps:
+                APP_NAMES.setdefault(_mac.apps.short_name("", app_name), app_name)
+        return _start_apps
+
+    def _not_allowed() -> str:
+        return "" if _mac.can_control() else _mac.NEED_ACCESS
+
+    def _running_without_window(app: str) -> bool:
+        want = app.strip().lower()
+        return _mac.running_app(APP_ALIASES.get(want, _mac.apps.short_name("", want))) is not None
+
+    _fg_hwnd, _window_pid, _window_exe, _window_text = (_mac.fg_hwnd, _mac.window_pid, _mac.window_exe, _mac.window_text)
+    _is_minimized, _top_windows, _bring_to_front = _mac.is_minimized, _mac.top_windows, _mac.bring_to_front
+    _launch, _open_in_browser, default_browser = _mac.launch, _mac.open_in_browser, _mac.default_browser
+    _send_keys, _write_text, _knows_keys = _mac.send_keys, _mac.write_text, _mac.knows_keys
+    _click_point, _control_at, _focused_control = _mac.click_point, _mac.control_at, _mac.focused_control
+    _collect_elements, _screen_rect = _mac.collect_elements, _mac.screen_rect
+    _post_close, _quit_if_empty = _mac.post_close, _mac.quit_if_empty
 
 
 # ---------- schemas for the LLM ----------

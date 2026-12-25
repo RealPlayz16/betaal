@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import config
+from .plat import keys_text
 from .ui_common import (ACCENT, BG, MUTED, STYLE, TEXT, Roll, button, color_for,
                         icon, label, make_icon, motion_allowed, transition, ui_font)
 from .ui_history import History, RequestCard
@@ -32,7 +33,7 @@ class TalkButton(QPushButton):
         self.setFixedSize(116, 54)
         self.shift = self.release_from = QPointF()
         self.snap = transition(self, self._return, 130)
-        self.setToolTip("Talk  ·  " + config.TALK_HOTKEY.title())
+        self.setToolTip("Talk  ·  " + keys_text(config.TALK_HOTKEY))
 
     def mouseMoveEvent(self, event):
         self.snap.stop()
@@ -75,11 +76,11 @@ class Tour(QFrame):
         super().__init__()
         self.setObjectName("card")
         self.pages = [
-            ("Speak or type", f"Choose Talk or press {config.TALK_HOTKEY.title()} to speak. "
+            ("Speak or type", f"Choose Talk or press {keys_text(config.TALK_HOTKEY)} to speak. "
              "You can also type a command below and press Enter."),
             ("Review a request", "Check the action and its target before choosing Yes. "
              "Choose No to decline or Stop to cancel the task."),
-            ("Stay in control", f"Press {config.PANIC_HOTKEY.title()} to stop a task. "
+            ("Stay in control", f"Press {keys_text(config.PANIC_HOTKEY)} to stop a task. "
              "Expand an activity card to review its steps and result."),
         ]
         layout = QVBoxLayout(self)
@@ -256,7 +257,7 @@ class ActivityWindow(QWidget):
         self.talk.clicked.connect(self.talk_clicked.emit)
         self.stop = button("Stop", "stop", "danger", color="#ffa2ab")
         self.stop.setFixedHeight(46)
-        self.stop.setToolTip("Stop  ·  " + config.PANIC_HOTKEY.title())
+        self.stop.setToolTip("Stop  ·  " + keys_text(config.PANIC_HOTKEY))
         self.stop.clicked.connect(self.stop_clicked.emit)
         composer.addWidget(entry, 1)
         composer.addWidget(self.talk)

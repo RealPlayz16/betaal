@@ -1,10 +1,12 @@
-"""User settings saved in %LOCALAPPDATA%\\Betaal\\settings.json. Keys are the JARVIS_* names used in config.py;
+"""User settings saved in %LOCALAPPDATA%\\Betaal\\settings.json, or on a Mac in
+~/Library/Application Support/Betaal. Keys are the JARVIS_* names used in config.py;
 an environment variable with the same name still wins."""
 import json
 import os
-from pathlib import Path
 
-DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Betaal"
+from .plat import data_dir
+
+DIR = data_dir()
 FILE = DIR / "settings.json"
 
 

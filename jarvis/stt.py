@@ -30,6 +30,7 @@ import numpy as np  # noqa: E402
 from faster_whisper import WhisperModel  # noqa: E402
 
 from . import config
+from .plat import MAC_WORDS
 
 
 import re
@@ -38,6 +39,11 @@ from .names import CALLED as _CALLED, PREFIX as _WAKE_PREFIX  # noqa: E402
 
 COMMON_APPS = ["Notepad", "Chrome", "Spotify", "Visual Studio Code", "File Explorer", "Settings", "YouTube",
                "GitHub", "WhatsApp", "Discord", "Microsoft Edge", "Word", "Excel", "PowerPoint", "Calculator"]
+
+if MAC_WORDS:
+    COMMON_APPS = ["Safari", "Chrome", "Finder", "Notes", "Spotify", "Music", "Visual Studio Code", "System Settings",
+                   "YouTube", "GitHub", "WhatsApp", "Discord", "Messages", "Mail", "Calendar", "Photos", "TextEdit",
+                   "Word", "Excel", "PowerPoint", "Calculator"]
 
 
 def build_prompt(extra_names: list[str] | None = None) -> str:
@@ -48,7 +54,7 @@ def build_prompt(extra_names: list[str] | None = None) -> str:
         if key not in seen and len(n) <= 28 and len(n.split()) <= 3 and not any(c in n for c in "()[]{}_\\/"):
             seen.add(key)
             names.append(n)
-    return ("Voice commands for Betaal, a Windows assistant. Open, switch to, close, type, search, play. "
+    return (f"Voice commands for Betaal, a {'Mac' if MAC_WORDS else 'Windows'} assistant. Open, switch to, close, type, search, play. "
             "Apps: " + ", ".join(names[:45]) + ".")
 
 

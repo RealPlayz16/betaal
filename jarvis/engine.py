@@ -8,17 +8,22 @@ import queue
 import threading
 import time
 import traceback
-import winsound
 
 import numpy as np
 from PySide6.QtCore import QObject, Signal
 
 from . import audio, config, fastpath, intent, logs, memory, personal, reminders
 from . import stt as stt_mod
+from .plat import MAC, keys_text
 from .references import References
 from .interrupt import Listener, control
 from .tts import MODELS, Voice
 from .approval import NO, Decision, parse_answer
+
+if MAC:
+    import subprocess
+else:
+    import winsound
 
 log = logging.getLogger("jarvis.engine")
 
@@ -58,6 +63,9 @@ def _chime_path() -> str:
 
 def _chime() -> None:
     try:
+        if MAC:
+            subprocess.Popen(["/usr/bin/afplay", _chime_path()])
+            return
         winsound.PlaySound(_chime_path(), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
     except Exception:
         pass
@@ -404,7 +412,7 @@ class Engine(QObject):
         self._connect_audio(refresh=False)
         self.alive = True
         self.ready.emit(f"{brain} · speech on {self.stt.device}")
-        how = (f"Say “{config.WAKE_PHRASE}” or press " if self.wake_enabled and self.wake else "Press ") + config.TALK_HOTKEY.title()
+        how = (f"Say “{config.WAKE_PHRASE}” or press " if self.wake_enabled and self.wake else "Press ") + keys_text(config.TALK_HOTKEY)
         if self.mic:
             self.state.emit("ready", "Betaal is ready", f"{how} and speak.")
 

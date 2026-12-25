@@ -1,0 +1,57 @@
+name: Mac
+on:
+  push:
+    branches: [mac]
+concurrency:
+  group: mac
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build
+        run: mac/build.sh
+      - name: Shared tests on the Mac code
+        run: BETAAL_TEST_WINDOWS_WORDS=1 QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -t . 2>&1 | tail -80
+        shell: bash -o pipefail {0}
+        if: ${{ !cancelled() }}
+      - name: Mac tests
+        run: QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest tests.test_mac
+        if: ${{ !cancelled() }}
+      - name: The built app loads all its parts
+        run: dist/Betaal.app/Contents/MacOS/Betaal --voice-self-test
+        if: ${{ !cancelled() }}
+      - name: Use the real app on this Mac
+        run: |
+          mac/ci-permissions.sh
+          .venv/bin/python -m mac.live_test
+        if: ${{ !cancelled() }}
+      - name: Keep the results in a draft, which only the owner can see
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp ~/Library/Application\ Support/Betaal/betaal.log live/ 2>/dev/null || true
+          (cd live 2>/dev/null && zip -qr ../live.zip .) || true
+          files=$(ls live.zip dist/Betaal-Small-Mac.dmg 2>/dev/null)
+          gh release create "run-${{ github.run_number }}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Mac test build ${{ github.run_number }}" --notes "Test build" $files
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m venv .venv
+          .venv\Scripts\python -m pip install --quiet --require-hashes -r requirements-main.lock
+          .\setup-voice-models.ps1
+          .venv\Scripts\python -m unittest discover -s tests -t .

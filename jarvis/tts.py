@@ -16,14 +16,19 @@ import numpy as np
 import sounddevice as sd
 
 from . import config
+from .plat import MAC, MAC_WORDS, SYSTEM_VOICE
 from .spoken import numbers
 
 FROZEN = getattr(sys, "frozen", False)
 ROOT = Path(sys.executable).parent if FROZEN else Path(__file__).resolve().parents[1]
+if FROZEN and MAC:  # inside Betaal.app, the files that come with it are in a folder of their own
+    ROOT = Path(sys._MEIPASS)
 MODELS = ROOT / "models"
 NAMES = {"pocket": "Pocket · Stuart", "sapi": "Windows · SAPI"}
 if config.EDITION == "small":  # Betaal Small leaves the voice engine out of the installer
     NAMES = {"sapi": "Windows · SAPI"}
+if MAC_WORDS:
+    NAMES = {"say": "The voice of this Mac"}
 MODES = ("Brief", "Normal", "Silent")
 RATE = 24000
 TAIL = 0.35
@@ -64,6 +69,14 @@ def sapi(text, speed):
         pythoncom.CoUninitialize()
 
 
+def system_voice(text, speed):
+    """The voice that comes with the computer: always there, and used when another voice fails."""
+    if MAC:
+        from .mac.voice import say
+        return say(text, speed)
+    return sapi(text, speed)
+
+
 class Renderer:
     process = None
     discard = False
@@ -95,8 +108,8 @@ class Renderer:
         threading.Thread(target=read, daemon=True).start()
 
     def __call__(self, name, text, speed, stopped):
-        if name == "sapi":
-            yield sapi(text, speed)
+        if name == SYSTEM_VOICE:
+            yield system_voice(text, speed)
             return
         # Never reuse a partial reply. Retain a warm child only if its end marker arrives.
         if self.discard:
@@ -225,7 +238,7 @@ class Voice:
 
     def warm(self):
         name, speed, mode = self.settings
-        if mode != "Silent" and name != "sapi":
+        if mode != "Silent" and name != SYSTEM_VOICE:
             self._queue.put(Job("Ready.", name, speed, warm=True))
 
     def say(self, text, wait=True, *, question=False, preview=None, cancel=None):
@@ -271,7 +284,7 @@ class Voice:
         for sentence in re.split(r"(?<=[.!?])\s+", job.text):
             if job.stopped.is_set():
                 return
-            for name in dict.fromkeys((job.name, "sapi")):
+            for name in dict.fromkeys((job.name, SYSTEM_VOICE)):
                 try:
                     produced = False
                     for chunk in self.render(name, sentence, job.speed, job.stopped):
@@ -283,9 +296,9 @@ class Voice:
                         raise ValueError("empty voice output")
                     break
                 except Exception:
-                    if sent or name == "sapi" or job.stopped.is_set():
+                    if sent or name == SYSTEM_VOICE or job.stopped.is_set():
                         raise
-                    log.warning("Voice unavailable, using Windows speech")
+                    log.warning("Voice unavailable, using the system voice")
         job.played = sent
 
     def _run(self):

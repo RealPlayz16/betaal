@@ -4,6 +4,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QPushButton, QVBoxLayout
 
 from . import pc_check
+from .plat import COMPUTER
 from .ui_common import ACCENT, BG, BORDER, MUTED, STYLE, SURFACE, label, make_icon
 
 MARK = {"ok": ("\u2713", ACCENT), "warn": ("!", "#ffcd8a"), "stop": ("\u2715", "#ff939e")}
@@ -13,7 +14,7 @@ HEAD_COLOR = {"good": ACCENT, "slow": "#ffcd8a", "stop": "#ff939e"}
 class PcCheckDialog(QDialog):
     def __init__(self, verdict: pc_check.Verdict, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Betaal: checking this PC")
+        self.setWindowTitle(f"Betaal: checking this {COMPUTER}")
         self.setWindowIcon(make_icon("idle"))
         self.setObjectName("root")
         self.setStyleSheet(STYLE + f"QDialog#root {{ background: {BG}; }} QFrame#item {{ background: {SURFACE}; border: 1px solid {BORDER}; "
@@ -44,7 +45,7 @@ class PcCheckDialog(QDialog):
             row.addLayout(col, 1)
             root.addWidget(frame)
         root.addWidget(label("Nothing has been downloaded yet. After the download, Betaal works offline and what you "
-                             "say stays on this PC.", 9, MUTED, wrap=True))
+                             f"say stays on this {COMPUTER}.", 9, MUTED, wrap=True))
         buttons = QHBoxLayout()
         buttons.addStretch(1)
         self.stop = QPushButton("Close Betaal" if not verdict.can_continue else "Not now")

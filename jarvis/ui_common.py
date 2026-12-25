@@ -6,6 +6,8 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QEasingCurve, QVariantAni
 from PySide6.QtGui import QPainterPath, QColor, QFont, QIcon, QPainter, QPen, QPixmap, QLinearGradient
 from PySide6.QtWidgets import QLabel, QPushButton, QWidget
 
+from .plat import MAC
+
 BG, SURFACE, SURFACE_2 = "#0b0e17", "#151a28", "#202638"
 BORDER, TEXT, MUTED, ACCENT = "#2a3145", "#f5f7ff", "#a4aec6", "#86e5f4"
 STATE_COLORS = {
@@ -19,6 +21,9 @@ ACTIVE = {"starting", "listening", "transcribing", "thinking", "acting", "speaki
 
 def motion_allowed() -> bool:
     """SPI_GETCLIENTAREAANIMATION. Re-read it so changes take effect without a restart."""
+    if MAC:
+        from .mac.window import motion_allowed as allowed
+        return allowed()
     enabled = ctypes.c_int()
     return bool(ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(enabled), 0)
                 and enabled.value)
@@ -39,6 +44,11 @@ def color_for(state: str) -> QColor:
 
 
 def ui_font(size: float, weight=QFont.Weight.Normal) -> QFont:
+    if MAC:  # a point is a pixel on a Mac and 1.33 pixels on Windows, and the windows are laid out in pixels
+        font = QFont()
+        font.setPointSizeF(size * 1.3)
+        font.setWeight(weight)
+        return font
     font = QFont(["Segoe UI Variable Text", "Segoe UI"])
     font.setPointSizeF(size)
     font.setWeight(weight)

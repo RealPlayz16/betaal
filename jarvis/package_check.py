@@ -7,11 +7,15 @@ import threading
 def verify(root: Path):
     from . import config, tts
     from .interrupt import Listener
+    from .plat import MAC
     if (root / "edition.txt").is_file() and config.EDITION != (root / "edition.txt").read_text().strip():
         raise RuntimeError("edition.txt was not read")
     parts = ["models/vosk-model-small-en-us-0.15/am/final.mdl"]
     if config.EDITION != "small":
         parts += ["VoiceWorker/VoiceWorker.exe", "models/pocket/model.safetensors", "ollama/ollama.exe"]
+    if MAC:  # everything that talks to macOS loads from the build too
+        from .mac import apps, desktop, hotkeys, install, permissions, session, system, ui_permissions, window  # noqa: F401
+        desktop.top_windows(), system.get_volume(), system.sound_is_playing(), permissions.microphone()
     for relative in parts:
         if not (root / relative).is_file():
             raise FileNotFoundError(relative)

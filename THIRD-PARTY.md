@@ -14,6 +14,7 @@ Betaal is made by Ishaan. It builds on the work of the people below. It is a fre
 | Qt for Python (PySide6) | The Qt Company | LGPL 3.0, see [licenses](licenses); source at [code.qt.io](https://code.qt.io/cgit/pyside/pyside-setup.git/) |
 | CUDA cuBLAS library (downloaded on first start, only on PCs with an NVIDIA card) | NVIDIA | NVIDIA CUDA EULA |
 | PyTorch, ONNX Runtime | PyTorch and Microsoft | BSD 3-Clause, MIT |
+| PyObjC (in the Mac version) | Ronald Oussoren and others | MIT |
 | pyttsx3, pywinauto, keyboard, NumPy, SciPy and others | Their authors | See the `licenses` folder |
 
 "Jarvis" is only an optional wake phrase that comes with openWakeWord. Betaal has no connection to Marvel or Disney.

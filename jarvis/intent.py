@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 from . import names
+from .plat import MAC_WORDS
 
 ACTION_VERBS = (r"open|close|quit|exit|switch|go to|go back|type|write|enter|click|search|play|pause|stop|minimi[sz]e|"
                 r"maximi[sz]e|start|launch|run|scroll|turn|set|mute|unmute|press|hit|select|copy|paste|save|send|submit|"
@@ -43,7 +44,7 @@ def is_read_only(text: str) -> bool:
 # Words that point at this computer, or at something only a tool can tell.
 _PC = re.compile(
     r"\b(?:screen|desktop|windows?|tabs?|apps?|applications?|programs?|browser|taskbar|clipboard|cursor|mouse|keyboard|"
-    r"files?|folders?|documents?|downloads?|screenshots?|settings?|volume|brightness|battery|wi-?fi|bluetooth|computer|pc|"
+    r"files?|folders?|documents?|downloads?|screenshots?|settings?|volume|brightness|battery|wi-?fi|bluetooth|computer|pc|mac|macbook|dock|"
     r"laptop|website|page|emails?|inbox|messages?|notifications?|selected|highlighted|open|opened|running|installed|"
     r"now playing|(?:what's|what is|is anything) playing|what time|the time|the date|today|tonight|tomorrow|"
     r"what day|my|did you|have you|were you|you just)\b")
@@ -93,6 +94,9 @@ _APP_WORDS = {
     "spotify": "spotify", "discord": "discord", "whatsapp": "whatsapp", "microsoft word": "winword",
     "excel": "excel", "powerpoint": "powerpnt", "outlook": "outlook", "file explorer": "explorer",
 }
+if MAC_WORDS:
+    from .mac.apps import CLEAR_NAMES
+    _APP_WORDS.update(CLEAR_NAMES)
 _APP_TARGET = re.compile(
     r"\b(?:in|into|inside|on|to|using|with|open|launch|start|new|close|quit|focus)\s+(?:the |a |my |all |new )*(" +
     "|".join(sorted(map(re.escape, _APP_WORDS), key=len, reverse=True)) + r")\b(?!\+)")

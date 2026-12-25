@@ -1,0 +1,18 @@
+# Betaal Small for Mac (Apple silicon). mac/requirements.lock is made from this with:
+#   MACOSX_DEPLOYMENT_TARGET=14.0 uv pip compile mac/requirements.in --python-platform aarch64-apple-darwin --python-version 3.12 --generate-hashes -o mac/requirements.lock
+faster-whisper
+sounddevice
+vosk==0.3.44  # the newest with a Mac build
+numpy
+webrtcvad-wheels
+pillow
+PySide6-Essentials
+pyobjc-core
+pyobjc-framework-Cocoa
+pyobjc-framework-ApplicationServices
+pyobjc-framework-Quartz
+pyobjc-framework-AVFoundation
+ollama       # only the shared tests use it; it isn't packed in the app
+pyyaml
+pyinstaller
+openwakeword==0.6.0
